@@ -1,4 +1,4 @@
-## IBIGS fork: current release 0.9.0+ibigs.33 (27 November 2026)
+## IBIGS fork: current release 0.9.0+ibigs.34 (1 December 2026)
 
 This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
 behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
@@ -6,6 +6,11 @@ pull from GitHub: they get signed releases through IBIGS's update channel (**F9*
 
 ### Latest releases
 
+- **0.9.0+ibigs.34** (1 Dec): **hide a server from the server list, and switch Stats & EXP off.** F12 → Lobby
+  settings has two more rows per lobby: Server list (Listed / Hidden, friends can still join by address) and Stats &
+  EXP (On / Off for this server). On the command line: `oni visibility [LOBBY|all] hidden|listed` and
+  `oni stats [LOBBY|all] on|off`. Hiding needs Project Reclaimer 0.10.0 or newer, the Stats & EXP switch 0.10.11 or
+  newer; an older server is told to update the game first.
 - **0.9.0+ibigs.33** (27 Nov): **SHARE / JOIN shows the real address on IBIGS servers.** It now reads the public
   address the server's own IBIGS setup verified (/var/lib/ibigs/nat.env), so customers see e.g. `203.0.113.7:20061`
   instead of "your public IP, port 20061".
