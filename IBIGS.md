@@ -1,5 +1,25 @@
 # IBIGS Reclaimer terminal
 
+## Server list visibility and Stats & EXP (0.9.0+ibigs.34)
+
+A hosting customer was asked to take his server off the public list, and the console had no way to do it.
+
+- **F12 → Lobby settings** has two more rows, per lobby: **Server list** (Listed / Hidden from the server list,
+  friends can still join by address) and **Stats & EXP** (On / Off for this server). Only a row whose choice changed
+  is sent.
+- The IBIGS `oni` helper does the work, the same way as the other lobby settings: `oni settings LOBBY hidden=true`
+  or `report_games=off` writes the key into that lobby's own `[[server]]` block (which wins over `[defaults]` and the
+  environment; going back to the game's default takes the line out again, so an older game version never meets it), keeps a backup, checks the file still reads back the same apart from that key, and reads the
+  server's own reload answer. A server that refuses gets its file put back. Short forms: `oni visibility [LOBBY|all]
+  hidden|listed` and `oni stats [LOBBY|all] on|off`; with no value they show each lobby. `oni doctor` names a
+  lobby that is hidden or has Stats & EXP off, with the command to undo it.
+- **Game versions.** `hidden` exists from Project Reclaimer 0.10.0 and applies at once on a live reload; players
+  who have the address still join. `report_games` exists from 0.10.11 and applies from the next game; a 0.10.10 or
+  older server refuses a settings file that names it, so the helper reads the version of the lobby's container
+  first and refuses politely on an older one (or when it can't tell). The console shows a row only when the helper
+  says the server can take it, and says why otherwise. `stats_server = "off"` (the whole machine) can't be undone
+  per lobby; the console says so.
+
 ## Custom content on Project Reclaimer 0.10 (0.9.0+ibigs.30)
 
 **What was wrong.** Up to 0.9 a server's `maps` and `modes` replies named every variant it could load. From 0.10 they

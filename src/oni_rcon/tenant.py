@@ -174,6 +174,62 @@ def checklist_text(items: list, share: list | None = None) -> tuple[str, bool]:
     return '\n'.join(lines), nxt is None
 
 
+# Server list visibility and Stats & EXP (0.9.0+ibigs.34): two choices on the lobby's SETTINGS screen. The oni helper
+# writes them into the lobby's settings, checks the server's game version first (hiding needs 0.10.0, the Stats & EXP
+# switch 0.10.11) and reads the server's own answer back. A helper too old to say anything about them shows neither.
+TOGGLE_KEYS = ('listing', 'stats')
+LISTING_CHOICES = [('Listed: anyone can find it in the server list', 'listed'),
+                   ('Hidden from the server list (friends can still join by address)', 'hidden')]
+STATS_CHOICES = [('On: players earn Stats & EXP here', 'on'), ('Off: Stats & EXP off for this server', 'off')]
+
+
+def _current_first(choices: list, value: str) -> list:
+    return sorted(choices, key=lambda c: c[1] != value)
+
+
+def toggle_fields(cur: dict) -> list:
+    """The two choice rows for `oni settings LOBBY --json`'s answer, each only when this server can take it."""
+    out = []
+    if cur.get('can_hide'):
+        out.append(('listing', 'Server list', _current_first(LISTING_CHOICES,
+                                                             'hidden' if cur.get('hidden') else 'listed')))
+    if cur.get('can_stats'):
+        out.append(('stats', 'Stats & EXP', _current_first(STATS_CHOICES,
+                                                           'on' if cur.get('report_games', True) else 'off')))
+    return out
+
+
+def toggle_note(cur: dict) -> str:
+    """A sentence for the settings note: what the two rows do, or why one isn't offered."""
+    if 'can_hide' not in cur:
+        return ''
+    words = []
+    if cur.get('can_hide') or cur.get('can_stats'):
+        words.append(' A hidden server leaves the server list at once; players who have its address still join. '
+                     'Stats & EXP changes count from the next game.')
+    if cur.get('stats_off_for_machine'):
+        words.append(' Stats & EXP are off for every server on this machine.')
+    missing = [w for k, w in (('can_hide', 'hiding it from the server list'),
+                              ('can_stats', 'switching Stats & EXP')) if not cur.get(k)]
+    if missing and not (cur.get('stats_off_for_machine') and missing == ['switching Stats & EXP']):
+        ver = clean(str(cur.get('game_version') or ''))
+        words.append(f" This server's game version{(' (' + ver + ')') if ver else ''} doesn't offer "
+                     f"{' or '.join(missing)}: update the game (F9) to get "
+                     f"{'it' if len(missing) == 1 else 'them'}." if ver else
+                     f" Start this server once (F7) to see {' and '.join(missing)}.")
+    return ''.join(words)
+
+
+def toggle_changes(cur: dict, got: dict) -> list:
+    """The `oni settings` arguments for the two rows, only for a row whose choice changed."""
+    out = []
+    if 'listing' in got and (got['listing'] == 'hidden') != bool(cur.get('hidden')):
+        out.append(f"hidden={'true' if got['listing'] == 'hidden' else 'false'}")
+    if 'stats' in got and (got['stats'] == 'on') != bool(cur.get('report_games', True)):
+        out.append(f"report_games={got['stats']}")
+    return out
+
+
 class TenantApp(OniApp):
     TITLE = 'IBIGS Server Console'
     PLUGINS_KEY, PLUGINS_TAB = '', False  # customer consoles don't run plug-ins; F8 is AUTOMATION here
@@ -231,7 +287,7 @@ class TenantApp(OniApp):
     @work(exclusive=True, group='dialog')
     async def action_settings_menu(self) -> None:
         what = await self.push_screen_wait(Pick('SETTINGS & MODS', [
-            ('Lobby settings: name, player limit, map, game type', 'settings'),
+            ('Lobby settings: name, player limit, map, game type, server list, Stats & EXP', 'settings'),
             ('Install a Workshop mod (Steam link)', 'workshop'),
             ('Installed Workshop mods', 'mods'),
             ('Getting-started checklist', 'checklist')]))
@@ -266,6 +322,8 @@ class TenantApp(OniApp):
                   ('min_players', 'Players needed to start a game', show(cur.get('min_players'))),
                   ('map', 'Map it starts on', show(cur.get('map'))),
                   ('game', 'Game type it starts on', show(cur.get('game')))]
+        toggles = toggle_fields(cur)
+        fields += toggles
         if cur.get('running') and not cur.get('live'):
             fields.append(('restart', 'Apply', [('Restart it now if nobody is playing', 'yes'),
                                                ('Save only: applies at the next restart', 'no')]))
@@ -274,11 +332,13 @@ class TenantApp(OniApp):
         if cur.get('live'):  # Reclaimer 0.9.18+: the server applies a saved change by itself, players stay on
             note += (' Saving applies it straight away: players stay on. A new name or starting map makes the '
                      'lobby restart by itself once nobody is playing.')
+        note += toggle_note(cur)
         got = await self.push_screen_wait(Form(f'SETTINGS · {lobby}', fields, verb='SAVE', note=note))
         if not got:
             return
         changes = [f'{k}={got[k]}' for k, *_ in fields
-                   if k != 'restart' and got.get(k, '') != show(cur.get(k)) and got.get(k, '') != '']
+                   if k not in ('restart', *TOGGLE_KEYS) and got.get(k, '') != show(cur.get(k)) and got.get(k, '') != '']
+        changes += toggle_changes(cur, got)
         if not changes:
             self.notify('Nothing changed.', title=f'Settings · {lobby}', timeout=5)
             return
