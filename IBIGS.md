@@ -9,7 +9,7 @@ A hosting customer was asked to take his server off the public list, and the con
   is sent.
 - The IBIGS `oni` helper does the work, the same way as the other lobby settings: `oni settings LOBBY hidden=true`
   or `report_games=off` writes the key into that lobby's own `[[server]]` block (which wins over `[defaults]` and the
-  environment), keeps a backup, checks the file still reads back the same apart from that key, and reads the
+  environment; going back to the game's default takes the line out again, so an older game version never meets it), keeps a backup, checks the file still reads back the same apart from that key, and reads the
   server's own reload answer. A server that refuses gets its file put back. Short forms: `oni visibility [LOBBY|all]
   hidden|listed` and `oni stats [LOBBY|all] on|off`; with no value they show each lobby. `oni doctor` names a
   lobby that is hidden or has Stats & EXP off, with the command to undo it.
