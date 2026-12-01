@@ -1,4 +1,4 @@
-## IBIGS fork: current release 0.9.0+ibigs.34 (1 December 2026)
+## IBIGS fork: current release 0.9.0+ibigs.35 (1 December 2026)
 
 This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
 behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
@@ -6,6 +6,9 @@ pull from GitHub: they get signed releases through IBIGS's update channel (**F9*
 
 ### Latest releases
 
+- **0.9.0+ibigs.35** (1 Dec): **lobby settings save on every server.** Changing a lobby's settings (F12 → Lobby
+  settings, `oni settings`, `oni visibility`, `oni stats`) no longer refuses a server whose settings end with a value
+  spread over several lines, or without a final line break. Found on the canary test of 0.9.0+ibigs.34.
 - **0.9.0+ibigs.34** (1 Dec): **hide a server from the server list, and switch Stats & EXP off.** F12 → Lobby
   settings has two more rows per lobby: Server list (Listed / Hidden, friends can still join by address) and Stats &
   EXP (On / Off for this server). On the command line: `oni visibility [LOBBY|all] hidden|listed` and
