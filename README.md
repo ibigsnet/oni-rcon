@@ -1,4 +1,4 @@
-## IBIGS fork: current release 0.9.0+ibigs.37 (3 December 2026)
+## IBIGS fork: current release 0.9.0+ibigs.38 (3 December 2026)
 
 This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
 behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
@@ -6,6 +6,14 @@ pull from GitHub: they get signed releases through IBIGS's update channel (**F9*
 
 ### Latest releases
 
+- **0.9.0+ibigs.38** (3 Dec): **a DJ bot for your lobby's voice chat.** F12 → Bots → ADD DJ BOT: pick the lobby,
+  name the bot and pick its music (the whole Music folder shuffled or in order, or one song; on a loop or once). It
+  joins at once, players hear it in voice chat and see it marked [BOT], and it takes no player slot. PLAY, STOP, NEXT
+  SONG, CHANGE MUSIC, TURN OFF / ON and REMOVE; each bot shows whether it's playing, stopped or can't reach its lobby.
+  Songs are .wav files: drop them in the Upload folder and they move to the Music folder by themselves. Nothing to
+  download: the bot that matches the lobby's game version (0.10.11 or newer) comes with the console, and each bot
+  runs locked away in a box of its own that sees only the Music folder. On the command line: `oni bot list|songs|add|
+  play|stop|next|music|off|on|remove` (IBIGS.md). Use music you have the right to play.
 - **0.9.0+ibigs.37** (3 Dec): **change a lobby's games yourself.** F12 → Playlist lists the games a lobby plays,
   with what's special about each (Sprint, Weight 2, Teams…) and a find box. Per game: sprint (Off / Unlimited /
   Stamina, with its speed and how long it lasts), how often it comes up, lobby sizes, teams, its name, player size,
