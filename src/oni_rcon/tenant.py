@@ -535,12 +535,18 @@ class TenantApp(OniApp):
                                                warn=True))
             return None
         lobby, address = clean(str(plan.get('lobby', ''))), clean(str(plan.get('address', '')))
-        got = await self.push_screen_wait(Form('ADD LOBBY', [('name', 'Name in the server list (change it if you '
-                                                                      'like)', clean(str(plan.get('name', ''))))],
-                                               verb='NEXT', note=clean(str(plan.get('text', '')))))
-        if not got:
-            return None
-        name = ' '.join(str(got.get('name', '')).split()) or clean(str(plan.get('name', '')))
+        name = clean(str(plan.get('name', '')))
+        while True:
+            got = await self.push_screen_wait(Form('ADD LOBBY', [('name', 'Name in the server list (change it if '
+                                                                          'you like, up to 48 characters)', name)],
+                                                   verb='NEXT', note=clean(str(plan.get('text', '')))))
+            if not got:
+                return None
+            name = ' '.join(str(got.get('name', '')).split()) or clean(str(plan.get('name', '')))
+            if len(name) <= 48:
+                break
+            self.notify(f'That name is {len(name)} characters; the server list shows up to 48.', title='Add lobby',
+                        severity='warning', timeout=8)
         left = plan.get('left_after')
         body = (f"{lobby}  {name}\n\nA new lobby for up to {plan.get('players', 16)} players, with its own settings: "
                 "nothing is copied from your other lobbies (no bans, stats or admins). It starts as soon as it is "
@@ -596,8 +602,9 @@ class TenantApp(OniApp):
             if action != 'add':
                 break
             added = await self.add_lobby()
-            if not added:
-                return
+            if not added:  # cancelled, or not possible: back to F7 as it was
+                select, note = None, ''
+                continue
             # back to F7 with the new lobby picked and its address: the list shows it straight away; the other
             # screens (players, chat, maps) list the servers this console opened with, so it joins them next time
             select = added[0]

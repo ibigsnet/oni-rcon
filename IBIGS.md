@@ -23,11 +23,20 @@ F12 getting-started checklist ends with "Add a lobby: F7 → ADD LOBBY (A)".
   folders, host name and role label. compose.yaml is copied to `.oni-backup/<time>-before-add-<lobby>-compose.yaml`,
   the new file passes `docker compose config` before it replaces the old one, and any failure (the check, the write,
   or the first start) puts it back byte for byte and removes what was made. Logged as `ibigs-oni: add ...`.
-- Refused, changing nothing: the plan is full (the budget `ibigs-lobbies` and setup use for 16-player lobbies:
-  CPU 0.6 core, 2 GiB, 31 Mbit/s upload and 2 ports each; Good 2, Better 5, Best 6, Pro 3, Pro Max 6), no free port
-  pair, less than 2 GiB of memory free, leftover settings under the next name, or another add in progress.
+- Refused, changing nothing: the plan is full (the budget `ibigs-lobbies` and setup use: 0.6 core per lobby of up to
+  16 players and 1 core above, 2 GiB each plus 2 GiB, upload players x 0.7 + 20 Mbit/s each within 80% of 250, and
+  2 ports each; each existing lobby counted at its own player limit, the new one at 16. All-16-player plans: Good 2,
+  Better 5, Best 6, Pro 3, Pro Max 6), no free port pair, less than 2 GiB of memory free, leftover settings under the
+  next name, or another add / remove / restore still going on (they share one lock). The console passes the lobby and
+  port it showed (`--expect=h3-NN:PORT`), so a different one is never added silently.
+- Names are written as TOML strings (emoji and accents work); control and text-direction characters are refused.
+  An interrupted add (Ctrl+C, a closed window) is undone before it stops.
 - Without Halo 3 installed yet, the lobby is added but not started (F7 → START once setup has installed it).
 - The restore button's label is now RESTORE LOBBY (N), so ADD, REMOVE and RESTORE fit one line each at 80 columns.
+- **+ ADD SERVER** on a customer console asks first: a lobby on this server (opens F7 for ADD LOBBY) or a server on
+  another machine (the setup screen, which there says so, names no settings file and points at F7 → ADD LOBBY). A
+  customer opened the setup screen wanting a new lobby, and saw its title line garbled: the setup screen now draws
+  itself again 0.5 s and 2 s after it opens.
 
 ## Server list visibility and Stats & EXP (0.9.0+ibigs.34)
 

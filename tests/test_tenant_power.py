@@ -236,8 +236,10 @@ def test_f7_add_lobby_button_key_and_hint(tmp_path, monkeypatch):
             for internal in ("compose", "dedicated.toml", "--json", "oni add"):
                 assert internal not in body
             await pilot.press("escape")
+            assert await wait_for(pilot, lambda: isinstance(app.screen, PowerPanel))  # back on F7
+            await pilot.press("escape")
             await pilot.pause(0.2)
-        assert calls_of(log) == ["status --json", "add --check --json"]  # nothing was added
+        assert calls_of(log) == ["status --json", "add --check --json", "status --json"]  # nothing was added
 
     asyncio.run(go())
 
@@ -296,8 +298,10 @@ def test_f7_add_lobby_abort_adds_nothing(tmp_path, monkeypatch):
             await pilot.click("#yes")
             assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
             await pilot.click("#no")
+            assert await wait_for(pilot, lambda: isinstance(app.screen, PowerPanel))  # back on F7
+            await pilot.press("escape")
             await pilot.pause(0.3)
-        assert calls_of(log) == ["status --json", "add --check --json"]
+        assert calls_of(log) == ["status --json", "add --check --json", "status --json"]
 
     asyncio.run(go())
 
