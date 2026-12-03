@@ -255,6 +255,9 @@ WidePick .dialog { width: 130; max-width: 96%; }
 .gs-row Select, .gs-row Input { width: 1fr; }
 .gs-row Slider { width: 1fr; height: 1; }
 Slider:focus { background: $primary 30%; }
+/* bots (bots_ui.py) */
+#bt-bots { height: 1fr; min-height: 5; border: round $primary 35%; }
+#bt-note { height: auto; max-height: 7; margin-top: 1; }
 
 /* IBIGS 2026-10-15: Notice (helper output) and the F3 'why are these off' line */
 .notice-body { height: auto; max-height: 24; }
