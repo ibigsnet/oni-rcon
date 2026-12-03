@@ -1,4 +1,4 @@
-## IBIGS fork: current release 0.9.0+ibigs.35 (1 December 2026)
+## IBIGS fork: current release 0.9.0+ibigs.36 (3 December 2026)
 
 This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
 behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
@@ -6,6 +6,10 @@ pull from GitHub: they get signed releases through IBIGS's update channel (**F9*
 
 ### Latest releases
 
+- **0.9.0+ibigs.36** (3 Dec): **add a lobby.** F7 → ADD LOBBY (A) adds a lobby with its own settings and its own
+  address and starts it; when the plan has no room, it says why and what to do. On the command line: `oni add
+  ["Name"]`. "+ ADD SERVER" on a customer console now asks whether a new lobby or another machine is meant, and the
+  setup screen says plainly that it connects to a server on another machine.
 - **0.9.0+ibigs.35** (1 Dec): **lobby settings save on every server.** Changing a lobby's settings (F12 → Lobby
   settings, `oni settings`, `oni visibility`, `oni stats`) no longer refuses a server whose settings end with a value
   spread over several lines, or without a final line break. Found on the canary test of 0.9.0+ibigs.34.

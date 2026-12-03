@@ -1188,7 +1188,7 @@ class Help(Dialog):
                                                    ("SECTION THREE  ·  REMOTE CONSOLE TERMINAL\n\n", DIM),
                                                    ("Every key, button and readout, in plain words.", WHITE)))
         parts = [crest, Text()]
-        for section, rows in GUIDE:
+        for section, rows in getattr(self.app, "GUIDE", GUIDE):
             g = Table.grid(padding=(0, 2))
             g.add_column(style=CYAN, no_wrap=True, width=14)
             g.add_column()

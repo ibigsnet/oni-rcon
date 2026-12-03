@@ -11,7 +11,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Select, Static
 
-from .app import OniApp, Confirm, Dialog, Form, Pick
+from .app import OniApp, Confirm, Dialog, Form, Pick, GUIDE
 from .safety import clean
 
 # IBIGS 2026-10-09: F7 = start / stop / restart this VM's lobbies. The work is done by the `oni` wrapper
@@ -60,19 +60,23 @@ def table(lobs):
 
 
 class PowerPanel(Dialog):
-    """Pick ALL or one lobby, then STOP / START / RESTART. Returns (action, [services]) or None."""
-    # Keys so nobody has to count Tab presses: 0 = all lobbies, 1-9 = that lobby; S start, R restart, X stop.
+    """Pick ALL or one lobby, then STOP / START / RESTART, or ADD / REMOVE a lobby. Returns (action, [services]) or
+    None. select: the lobby picked when it opens (a new one, say); note: a line shown above the picker."""
+    # Keys so nobody has to count Tab presses: 0 = all lobbies, 1-9 = that lobby; S start, R restart, X stop, A add.
     BINDINGS = [Binding('escape', 'dismiss(None)', show=False),
                 Binding('left', 'app.focus_previous', show=False), Binding('right', 'app.focus_next', show=False),
                 *[Binding(str(n), f'pick({n})', show=False, priority=True) for n in range(10)],
                 Binding('s', "act('start')", show=False, priority=True),
                 Binding('r', "act('restart')", show=False, priority=True),
                 Binding('x', "act('stop')", show=False, priority=True),
+                Binding('a', "act('add')", show=False, priority=True),
                 Binding('d', "act('remove')", show=False, priority=True)]
 
-    def __init__(self, lobs, removed=None):
+    def __init__(self, lobs, removed=None, select=None, note=''):
         super().__init__()
-        self.lobs, self.removed = lobs, removed or []
+        self.lobs, self.removed, self.note = lobs, removed or [], note
+        services = [l['service'] for l in lobs]
+        self.first = select if select in services else (services[0] if services else '*')
 
     def action_pick(self, n: int) -> None:
         sel = self.query_one('#power-target', Select)
@@ -99,20 +103,23 @@ class PowerPanel(Dialog):
             options = [(f'0  ALL SERVERS ({len(self.lobs)})', '*')] + \
                       [(f"{i if i < 10 else ' '}  {clean(l['service'])}  {clean(str(l.get('name', '')))}", l['service'])
                        for i, l in enumerate(self.lobs, 1)]
+            if self.note:
+                yield Static(Text(self.note, 'bold green'), id='power-note')
             # The first lobby, not ALL: ALL + START woke every spare lobby on the first customer's server.
-            yield Select(options, allow_blank=False, value=self.lobs[0]['service'] if self.lobs else '*',
-                         id='power-target')
+            yield Select(options, allow_blank=False, value=self.first, id='power-target')
             with Horizontal(classes='dialog-buttons'):
                 yield Button('CLOSE', id='no')
                 yield Button('START  S', id='start', variant='success')
                 yield Button('RESTART  R', id='restart', variant='warning')
                 yield Button('STOP  X', id='stop', variant='error')
-            # 2026-10-15: lobbies nobody uses can go (kept 7 days), and come back
+            # 2026-10-15: lobbies nobody uses can go (kept 7 days), and come back. 2026-12-02: and new ones are added
+            # here (a customer couldn't find how): the button always shows, and says why when the plan is full.
             with Horizontal(classes='dialog-buttons'):
+                yield Button('ADD LOBBY  A', id='add', variant='success')
                 yield Button('REMOVE LOBBY  D', id='remove', variant='error')
                 if self.removed:
-                    yield Button(f'RESTORE A REMOVED LOBBY ({len(self.removed)})', id='restore', variant='primary')
-            yield self.keys('0-9 pick a lobby', 'S start · R restart · X stop · D remove', '← → or Tab move',
+                    yield Button(f'RESTORE LOBBY ({len(self.removed)})', id='restore', variant='primary')
+            yield self.keys('0-9 pick a lobby', 'S start · R restart · X stop · A add · D remove', '← → or Tab move',
                             'Esc close', 'players are always shown before anything happens')
 
     def on_mount(self) -> None:
@@ -124,8 +131,8 @@ class PowerPanel(Dialog):
         if e.button.id == 'no':
             self.dismiss(None)
             return
-        if e.button.id == 'restore':
-            self.dismiss(('restore', []))
+        if e.button.id in ('restore', 'add'):
+            self.dismiss((e.button.id, []))
             return
         target = self.query_one('#power-target', Select).value
         chosen = [l['service'] for l in self.lobs] if target == '*' else [target]
@@ -170,6 +177,7 @@ def checklist_text(items: list, share: list | None = None) -> tuple[str, bool]:
         lines += ['', 'NEXT STEP:', '  ' + nxt]
     lines += ['', 'SHARE / JOIN ADDRESS (what players use; F3 shows it, c copies it):']
     lines += [f'  {clean(str(n))}:  {clean(str(a))}' for n, a in share or []] or ['  on F3 once a lobby is running']
+    lines += ['', 'Add a lobby: F7 → ADD LOBBY (A)']
     lines += ['', 'Step-by-step guide: https://ibigs.us/halo-3/guide   ·   F12 opens this again']
     return '\n'.join(lines), nxt is None
 
@@ -230,8 +238,33 @@ def toggle_changes(cur: dict, got: dict) -> list:
     return out
 
 
+# The F1 help's page on F7 (customer consoles only)
+POWER_GUIDE = ('F7  START / STOP  ·  your lobbies', [
+    ('Start / stop', 'F7 lists your lobbies. Pick one (or 0 for all), then START (S), RESTART (R) or STOP (X). Anyone '
+                     'playing is shown first, and you confirm before they are disconnected.'),
+    ('Add a lobby', 'F7 → ADD LOBBY (A): a new lobby with its own settings and its own address, started for you once '
+                    'Halo 3 is installed. If your plan has no room for another one, it says so and what you can do.'),
+    ('Remove', 'F7 → REMOVE LOBBY (D) takes a lobby you don\'t use out of your list. It is kept 7 days: RESTORE '
+               'brings it back as it was.'),
+])
+
+
+def add_answer(out: str) -> dict | None:
+    """The helper's answer for `oni add` (its last JSON line: a stray line after it is skipped), or None (an older
+    helper that doesn't know the command)."""
+    for line in reversed((out or '').strip().splitlines()):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get('state'):
+            return r
+    return None
+
+
 class TenantApp(OniApp):
     TITLE = 'IBIGS Server Console'
+    GUIDE = [*GUIDE[:1], POWER_GUIDE, *GUIDE[1:]]
     PLUGINS_KEY, PLUGINS_TAB = '', False  # customer consoles don't run plug-ins; F8 is AUTOMATION here
     SHARE_SHOWN = True  # the address to give players shows from the start; x hides it (and player IPs) for a stream
     BINDINGS = [*[b for b in OniApp.BINDINGS if b.key != 'f8'], Binding('ctrl+f', 'goto', 'Find server', priority=True),
@@ -262,6 +295,18 @@ class TenantApp(OniApp):
     def sidebar_room(self):
         room, need, card = super().sidebar_room()
         return room - 5, need, card  # Four compact controls and their top margin.
+
+    @work(exclusive=True, group='dialog')
+    async def action_add_server(self) -> None:
+        """"Add a server" here is for a server on ANOTHER machine: a customer opened it wanting a new lobby (3 Dec
+        2026). Ask which one is meant; a new lobby goes to F7 → ADD LOBBY."""
+        what = await self.push_screen_wait(Pick('ADD A SERVER OR A LOBBY?', [
+            ('Add a lobby on this server (F7 → ADD LOBBY)', 'lobby'),
+            ('Connect to a Halo 3 server on another machine (closes the console while you set it up)', 'other')]))
+        if what == 'lobby':
+            await self.power_flow()
+        elif what == 'other':
+            self.exit('setup')
 
     @on(Button.Pressed, '#settings-btn')
     def _settings_button(self, e: Button.Pressed) -> None:
@@ -476,26 +521,99 @@ class TenantApp(OniApp):
             await self.push_screen_wait(Notice(f'{action.upper()}: NOT DONE', text, warn=True))
         self.action_refresh()
 
+    async def add_lobby(self) -> tuple[str, str] | None:
+        """ADD LOBBY: what will happen (or why it can't), an optional name, a confirmation, then `oni add`. Returns
+        (the new lobby, the address players join it at) once it is added, else None."""
+        rc, out = await self.power_run('add', '--check', '--json')
+        plan = add_answer(out)
+        if plan is None:
+            await self.push_screen_wait(Notice('ADD LOBBY', 'Adding a lobby needs a newer version of this console. '
+                                               'Update it with F9, then open F7 again.', warn=True))
+            return None
+        if plan['state'] != 'ready':
+            await self.push_screen_wait(Notice('ADD LOBBY: NOT POSSIBLE RIGHT NOW', clean(str(plan.get('text', ''))),
+                                               warn=True))
+            return None
+        lobby, address = clean(str(plan.get('lobby', ''))), clean(str(plan.get('address', '')))
+        name = clean(str(plan.get('name', '')))
+        while True:
+            got = await self.push_screen_wait(Form('ADD LOBBY', [('name', 'Name in the server list (change it if '
+                                                                          'you like, up to 48 characters)', name)],
+                                                   verb='NEXT', note=clean(str(plan.get('text', '')))))
+            if not got:
+                return None
+            name = ' '.join(str(got.get('name', '')).split()) or clean(str(plan.get('name', '')))
+            if len(name) <= 48:
+                break
+            self.notify(f'That name is {len(name)} characters; the server list shows up to 48.', title='Add lobby',
+                        severity='warning', timeout=8)
+        left = plan.get('left_after')
+        body = (f"{lobby}  {name}\n\nA new lobby for up to {plan.get('players', 16)} players, with its own settings: "
+                "nothing is copied from your other lobbies (no bans, stats or admins). It starts as soon as it is "
+                f"added (usually 1-3 minutes) if Halo 3 is installed on the server.\n\nPlayers join it at: {address}")
+        if isinstance(left, int):
+            body += f"\nYour plan then has room for {left} more lobb{'y' if left == 1 else 'ies'}."
+        if not await self.push_screen_wait(Confirm('ADD LOBBY', body, verb='ADD LOBBY', danger=False)):
+            return None
+        self.notify(f'Adding {lobby}…', title='Add lobby', timeout=8)
+        # --expect: the lobby and port shown above, or nothing (the helper's own start is bounded at 10 minutes)
+        rc, out = await self.tool_run('add', '--yes', '--no-wait', '--json',
+                                      f"--expect={plan.get('lobby')}:{plan.get('port')}", '--', name,
+                                      timeout=POWER_TIMEOUT + 300)
+        r = add_answer(out)
+        if not r or r.get('state') != 'added':
+            await self.push_screen_wait(Notice('ADD LOBBY: NOT DONE', clean(str((r or {}).get('text', ''))) or
+                                               'The lobby could not be added this time. Open F7 to see your lobbies, '
+                                               'then try again; if it keeps happening, ask IBIGS support.', warn=True))
+            return None
+        lobby, address = clean(str(r.get('lobby', lobby))), clean(str(r.get('address', address)))
+        if r.get('started') and self.playlist_tool():
+            from .jobs_ui import UpdateProgress
+            await self.push_screen_wait(UpdateProgress(f'ADD LOBBY: {lobby}', self.playlist_tool(), None,
+                                                       wait_minutes=20))
+        elif not r.get('started'):
+            await self.push_screen_wait(Notice('ADD LOBBY', clean(str(r.get('text', '')))))
+        self.action_refresh()
+        return lobby, address
+
     @work(exclusive=True, group='dialog')
     async def action_power(self) -> None:
-        rc, out = await self.power_run('status', '--json')
-        try:
-            lobs = json.loads(out.strip().splitlines()[0]) if rc == 0 else None
-        except (ValueError, IndexError):
-            lobs = None
-        if not lobs:
-            self.notify(out.strip() or 'Could not read the server list.', title='Start/Stop', severity='warning',
-                        timeout=10)
-            return
-        rc2, out2 = await self.power_run('restore', '--json')
-        try:
-            removed = json.loads(out2.strip().splitlines()[-1]) if rc2 == 0 else []
-        except (ValueError, IndexError):
-            removed = []
-        choice = await self.push_screen_wait(PowerPanel(lobs, removed if isinstance(removed, list) else []))
-        if not choice:
-            return
-        action, services = choice
+        await self.power_flow()
+
+    async def power_flow(self) -> None:
+        """F7: the START / STOP window and whatever is chosen in it."""
+        select, note = None, ''
+        while True:
+            rc, out = await self.power_run('status', '--json')
+            try:
+                lobs = json.loads(out.strip().splitlines()[0]) if rc == 0 else None
+            except (ValueError, IndexError):
+                lobs = None
+            if not lobs:
+                self.notify(out.strip() or 'Could not read the server list.', title='Start/Stop', severity='warning',
+                            timeout=10)
+                return
+            rc2, out2 = await self.power_run('restore', '--json')
+            try:
+                removed = json.loads(out2.strip().splitlines()[-1]) if rc2 == 0 else []
+            except (ValueError, IndexError):
+                removed = []
+            choice = await self.push_screen_wait(PowerPanel(lobs, removed if isinstance(removed, list) else [],
+                                                            select=select, note=note))
+            if not choice:
+                return
+            action, services = choice
+            if action != 'add':
+                break
+            added = await self.add_lobby()
+            if not added:  # cancelled, or not possible: back to F7 as it was
+                select, note = None, ''
+                continue
+            # back to F7 with the new lobby picked and its address: the list shows it straight away; the other
+            # screens (players, chat, maps) list the servers this console opened with, so it joins them next time
+            select = added[0]
+            note = (f'NEW: {added[0]} · players join it at {added[1]}. To see it on the other screens too, leave '
+                    'the console (Ctrl+Q) and open it again.')
         chosen = [l for l in lobs if l['service'] in services]
         if action in ('remove', 'restore'):
             await self.remove_or_restore(action, chosen, lobs, removed)

@@ -1,5 +1,45 @@
 # IBIGS Reclaimer terminal
 
+## Add a lobby (0.9.0+ibigs.36)
+
+**Add a lobby: F7 → ADD LOBBY (A).** A customer had trouble adding a new server: first boot (and `setup`) made the
+lobbies once, and the console only offered START / RESTART / STOP / REMOVE / RESTORE. F7 now has an **ADD LOBBY  A**
+button (green) on the row with REMOVE LOBBY; the hint line says "A add", the F1 help (`?`) has an F7 page, and the
+F12 getting-started checklist ends with "Add a lobby: F7 → ADD LOBBY (A)".
+
+- Pressing it asks the helper what would happen (`oni add --check --json`): the new lobby's name, its port and
+  join address, and the plan's room after it. A name is asked (the default, "IBIGS Halo 3 Server N", is filled in),
+  then a confirmation; then `oni add --yes --no-wait --json -- NAME`, the same STARTING / ONLINE follower as START, and
+  F7 again with the new lobby picked and its join address on top. The console's other screens list the servers it
+  opened with, so the note says to reopen the console to see the new lobby there.
+- When adding isn't possible the button still shows; pressing it explains why in plain words and what to do (remove
+  a lobby you don't use, or upgrade the plan). Nothing is added.
+- `oni add ["Name"] [--yes] [--json] [--no-wait]` / `oni add --check`, and `a` in the plain `oni servers` menu: the
+  next free name h3-NN (a removed lobby's name stays reserved while it can be restored); its own folder with first
+  boot's dedicated.toml defaults (16 players, Valhalla / Slayer, `admins = []`: nothing copied from another lobby);
+  the next port pair of the server's block (`/etc/ibigs/assignment.json` `reclaimer_port_start`..`ports[1]`) that no
+  lobby's settings use (running, stopped, or removed and still restorable) and nothing on the machine listens on;
+  the compose service copied from an existing lobby (the image most lobbies use, its limits and mounts) with its own
+  folders, host name and role label. compose.yaml is copied to `.oni-backup/<time>-before-add-<lobby>-compose.yaml`,
+  the new file passes `docker compose config` before it replaces the old one, and any failure (the check, the write,
+  or the first start) puts it back byte for byte and removes what was made. Logged as `ibigs-oni: add ...`.
+- Refused, changing nothing: the plan is full (the budget `ibigs-lobbies` and setup use: 0.6 core per lobby of up to
+  16 players and 1 core above, 2 GiB each plus 2 GiB, upload players x 0.7 + 20 Mbit/s each within 80% of 250, and
+  2 ports each; each existing lobby counted at its own player limit, the new one at 16. All-16-player plans: Good 2,
+  Better 5, Best 6, Pro 3, Pro Max 6), no free port pair, less than 2 GiB of memory free, leftover settings under the
+  next name, or another add / remove / restore still going on (they share one lock). The console passes the lobby and
+  port it showed (`--expect=h3-NN:PORT`), so a different one is never added silently.
+- Names are written as TOML strings (emoji and accents work); control and text-direction characters are refused.
+  An interrupted add (Ctrl+C, a closed window) is undone before it stops.
+- RESTORE (and `oni restore`) now also stays within the same budget: a lobby comes back only if it fits next to
+  the ones there.
+- Without Halo 3 installed yet, the lobby is added but not started (F7 → START once setup has installed it).
+- The restore button's label is now RESTORE LOBBY (N), so ADD, REMOVE and RESTORE fit one line each at 80 columns.
+- **+ ADD SERVER** on a customer console asks first: a lobby on this server (opens F7 for ADD LOBBY) or a server on
+  another machine (the setup screen, which there says so, names no settings file and points at F7 → ADD LOBBY). A
+  customer opened the setup screen wanting a new lobby, and saw its title line garbled: the setup screen now draws
+  itself again 0.5 s and 2 s after it opens.
+
 ## Server list visibility and Stats & EXP (0.9.0+ibigs.34)
 
 A hosting customer was asked to take his server off the public list, and the console had no way to do it.
