@@ -245,6 +245,16 @@ WidePick .dialog { width: 130; max-width: 96%; }
 #pe-name { width: 1fr; }
 #pe-vote { width: 10; }
 #pe-games { height: 1fr; border: round $primary 35%; }
+/* a lobby's own playlist (lobby_playlist_ui.py) */
+#lp-games { height: 1fr; min-height: 5; border: round $primary 35%; }
+#lp-note { height: auto; max-height: 6; margin-top: 1; }
+.dialog.game-settings { height: auto; max-height: 92%; }
+#gs-rows { height: auto; max-height: 55vh; }
+.gs-row { height: auto; margin-top: 1; }
+.gs-row .gs-label { width: 38%; max-width: 40; margin-top: 0; padding: 0 1 0 0; }
+.gs-row Select, .gs-row Input { width: 1fr; }
+.gs-row Slider { width: 1fr; height: 1; }
+Slider:focus { background: $primary 30%; }
 
 /* IBIGS 2026-10-15: Notice (helper output) and the F3 'why are these off' line */
 .notice-body { height: auto; max-height: 24; }

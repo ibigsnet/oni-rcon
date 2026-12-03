@@ -1,4 +1,4 @@
-## IBIGS fork: current release 0.9.0+ibigs.36 (3 December 2026)
+## IBIGS fork: current release 0.9.0+ibigs.37 (3 December 2026)
 
 This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
 behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
@@ -6,6 +6,14 @@ pull from GitHub: they get signed releases through IBIGS's update channel (**F9*
 
 ### Latest releases
 
+- **0.9.0+ibigs.37** (3 Dec): **change a lobby's games yourself.** F12 → Playlist lists the games a lobby plays,
+  with what's special about each (Sprint, Weight 2, Teams…) and a find box. Per game: sprint (Off / Unlimited /
+  Stamina, with its speed and how long it lasts), how often it comes up, lobby sizes, teams, its name, player size,
+  movement and more; ALL GAMES… sets the same on every game (sprint on for all of them in one go); ADD, REMOVE, UP /
+  DOWN and UNDO. Every change is checked before it's saved (the server is asked too), so a playlist the server would
+  refuse is never written, and it takes effect from the next vote. On the command line: `oni playlist show|set|set-all|
+  add|remove|move|undo|check LOBBY` (IBIGS.md). The console also reads Project Reclaimer 0.10's answer to a saved
+  change, so it says "applied" instead of "normally applies within a few seconds".
 - **0.9.0+ibigs.36** (3 Dec): **add a lobby.** F7 → ADD LOBBY (A) adds a lobby with its own settings and its own
   address and starts it; when the plan has no room, it says why and what to do. On the command line: `oni add
   ["Name"]`. "+ ADD SERVER" on a customer console now asks whether a new lobby or another machine is meant, and the
