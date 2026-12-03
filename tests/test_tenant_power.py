@@ -338,3 +338,41 @@ def test_add_answer_skips_a_stray_line_after_the_json():
     from oni_rcon.tenant import add_answer
     assert add_answer('{"state": "added", "lobby": "h3-04"}\nlogger: something\n')["lobby"] == "h3-04"
     assert add_answer("usage: oni ...") is None
+
+
+# ---- the setup screen on an IBIGS customer server (a customer opened it wanting a new lobby, 3 Dec 2026) --------
+def test_setup_screen_on_a_customer_server_says_another_machine_and_points_at_add_lobby(monkeypatch, tmp_path):
+    import re
+    from oni_rcon.wizard import SetupApp
+    monkeypatch.setenv("IBIGS_ONI_TENANT", "1")
+
+    async def go():
+        app = SetupApp(tmp_path / "s.toml", [Server(name="h3-01", host="127.0.0.1", port=20001, password="x")],
+                       "Administrator", False)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.6)
+            text = re.sub(r"<[^>]+>", "", app.export_screenshot()).replace("&#160;", " ").replace("&#x27;", "'")
+        assert "another machine" in text and "F7 → ADD LOBBY" in text
+        assert "dedicated.toml" not in text and "[rcon]" not in text
+
+    asyncio.run(go())
+
+
+def test_add_server_on_a_customer_console_offers_the_new_lobby_first(tmp_path, monkeypatch):
+    from oni_rcon.app import Pick
+    tool, log = add_tool(tmp_path, FULL)
+    monkeypatch.setenv("IBIGS_ONI_POWER", str(tool))
+
+    async def go():
+        ports, keep = await serve_fakes(tick=False)
+        app = TenantApp([Server(port=p, password="demo") for p in ports], by="pytest", intro=False)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause(0.3)
+            app.action_add_server()
+            assert await wait_for(pilot, lambda: isinstance(app.screen, Pick))
+            assert app.screen.opts[0][1] == "lobby" and "ADD LOBBY" in app.screen.opts[0][0]
+            app.screen.dismiss("lobby")
+            assert await wait_for(pilot, lambda: isinstance(app.screen, PowerPanel))
+            assert app.return_value is None  # the console stays open
+
+    asyncio.run(go())

@@ -296,6 +296,18 @@ class TenantApp(OniApp):
         room, need, card = super().sidebar_room()
         return room - 5, need, card  # Four compact controls and their top margin.
 
+    @work(exclusive=True, group='dialog')
+    async def action_add_server(self) -> None:
+        """"Add a server" here is for a server on ANOTHER machine: a customer opened it wanting a new lobby (3 Dec
+        2026). Ask which one is meant; a new lobby goes to F7 → ADD LOBBY."""
+        what = await self.push_screen_wait(Pick('ADD A SERVER OR A LOBBY?', [
+            ('Add a lobby on this server (F7 → ADD LOBBY)', 'lobby'),
+            ('Connect to a Halo 3 server on another machine (closes the console while you set it up)', 'other')]))
+        if what == 'lobby':
+            self.action_power()
+        elif what == 'other':
+            self.exit('setup')
+
     @on(Button.Pressed, '#settings-btn')
     def _settings_button(self, e: Button.Pressed) -> None:
         e.stop()

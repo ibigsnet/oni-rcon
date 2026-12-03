@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import itertools
+import os
 from pathlib import Path
 
 from rich.text import Text
@@ -16,6 +17,18 @@ from textual.widgets import Button, Checkbox, Collapsible, Footer, Input, Label,
 from .app import AMBER, CYAN, DIM, GREEN, ONI, RED, SPIN, WHITE, emblem, explain
 from .config import Server, add_servers, parse_target
 from .rcon import Rcon, Tunnel
+
+
+# IBIGS customer servers (the console opened by `oni`, IBIGS_ONI_TENANT=1): the lobbies on the customer's own server
+# are found by themselves, and a new one is added on F7 (ADD LOBBY). A customer opened this screen wanting a new lobby
+# (3 Dec 2026), so here it says plainly that it is for a server on ANOTHER machine, and names no settings file.
+TENANT_TITLE = ("Connect this console to a Halo 3 server on another machine. You need that server's address and its "
+                "console (RCON) password.")
+TENANT_LOBBY_LINE = "Want another lobby on this server? Open the console, then F7 → ADD LOBBY."
+
+
+def tenant() -> bool:
+    return os.environ.get("IBIGS_ONI_TENANT") == "1"
 
 
 def target(address: str, port: str) -> str:
@@ -80,7 +93,8 @@ class SetupApp(App):
             with Center():
                 yield Static(id="setup-emblem")
             yield Static(Text.assemble(("O N I   R C O N\n", AMBER),
-                                       ("Let's connect to your Halo 3 server. You need its address and RCON password "
+                                       (TENANT_TITLE if tenant() else
+                                        "Let's connect to your Halo 3 server. You need its address and RCON password "
                                         "(dedicated.toml, under [rcon]).", DIM)), id="setup-title")
             with Center(), Horizontal(id="setup-main"):
                 yield Static(id="setup-side")
@@ -97,7 +111,8 @@ class SetupApp(App):
                     with Horizontal(classes="setup-row"):
                         with Vertical(classes="setup-wide"):
                             yield Label("RCON password")
-                            yield Input(id="password", password=True, placeholder="from dedicated.toml")
+                            yield Input(id="password", password=True, placeholder="that server's console password"
+                                        if tenant() else "from dedicated.toml")
                         with Vertical(classes="setup-wide setup-col2"):
                             yield Label("Name (optional)")
                             yield Input(id="name", placeholder="else the server's own")
@@ -115,6 +130,8 @@ class SetupApp(App):
                         yield Static(classes="hint", id="remember-hint")
                     yield Static(id="setup-status")
                     yield Static(id="setup-list")
+                    if tenant():
+                        yield Static(Text(TENANT_LOBBY_LINE, AMBER), id="setup-lobby-hint")
                     with Horizontal(classes="dialog-buttons"):
                         yield Button("TRY THE DEMO", id="demo")
                         yield Static(classes="setup-gap")
@@ -126,11 +143,19 @@ class SetupApp(App):
     def on_mount(self) -> None:
         self.register_theme(ONI)
         self.theme = "oni"
-        self.query_one("#setup-form").border_title = "ADD A SERVER"
+        self.query_one("#setup-form").border_title = "ADD A SERVER ON ANOTHER MACHINE" if tenant() else "ADD A SERVER"
         self.on_checkbox_changed()
         self.query_one("#password").focus()
         self.paint_list()
         self.on_resize()
+        # This screen opens straight after the console closes, in the same terminal: anything that reached the
+        # terminal late from the console (or the terminal's own answers) landed on top of the first frame and
+        # garbled its title line on a customer's screen. Draw the whole screen again once that has settled.
+        self.set_timer(0.5, self.repaint_all)
+        self.set_timer(2.0, self.repaint_all)
+
+    def repaint_all(self) -> None:
+        self.screen.refresh(layout=True)
 
     def on_resize(self) -> None:
         self.call_after_refresh(self.fit_emblem)
