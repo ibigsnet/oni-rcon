@@ -502,7 +502,7 @@ class TenantApp(OniApp):
             else:
                 await self.push_screen_wait(Notice(f'PLAYLIST · {lobby}: NOT CHANGED', text, warn=True))
 
-    async def bot_answer(self, *args: str, timeout: float = 180) -> tuple[bool, str]:
+    async def bot_answer(self, *args: str, timeout: float = 300) -> tuple[bool, str]:
         """Run an `oni bot` change; (it worked, the helper's sentence)."""
         rc, out = await self.tool_run('bot', *args, '--json', timeout=timeout)
         r = add_answer(out)
@@ -541,11 +541,16 @@ class TenantApp(OniApp):
         cursor, message = 0, ''
         while True:
             rc, out = await self.tool_run('bot', 'list', '--json', timeout=120)
-            try:
-                st = json.loads(out.strip().splitlines()[-1])
-                if not isinstance(st, dict) or 'bots' not in st:
-                    raise ValueError(st)
-            except (ValueError, IndexError):
+            st = None
+            for ln in reversed(out.strip().splitlines()):  # its last JSON line: a stray line after it is skipped
+                try:
+                    x = json.loads(ln)
+                except ValueError:
+                    continue
+                if isinstance(x, dict) and 'bots' in x:
+                    st = x
+                    break
+            if st is None:
                 await self.push_screen_wait(Notice('BOTS', clean_block(out) or 'The oni helper could not list the bots.',
                                                    warn=True))
                 return
