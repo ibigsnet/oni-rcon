@@ -1,5 +1,88 @@
 # IBIGS Reclaimer terminal
 
+## A lobby's playlist, game by game (0.9.0+ibigs.37)
+
+**F12 → Playlist.** A paying host couldn't turn sprint on. In Project Reclaimer 0.10.12 sprint in a playlist is each
+game's own setting (`"world": {"sprint": "unlimited"}` on every entry); a saved map's own sprint is deliberately left
+out in a playlist; an entry's `world` replaces the saved map's whole world block; and one wrong key, type or value
+makes the server refuse the WHOLE playlist when it starts. Customers now change their games from the console, and
+nothing that the server would refuse is ever written.
+
+- **The screen.** F12 → Playlist → the lobby: every game it plays (map, game type, and badges such as *Sprint 160%*,
+  *Weight 2*, *Teams*, *Free for all*, *Anti-cheat off*), a fuzzy find box, and EDIT (Enter), ALL GAMES… (g), ADD (a),
+  REMOVE (Del), UP / DOWN ([ ]), UNDO (u). The note under the list says when changes take effect, names the other
+  lobbies that play the same file, and shows anything the server would refuse in the file as it is now. The F12
+  getting-started checklist and the F1 help (an F12 › PLAYLIST page) point to it.
+- **One game.** Sprint (Off / Unlimited / Stamina; Unlimited shows the speed slider, Stamina also how long it lasts;
+  Off hides both), how often it comes up (weight), the lobby sizes it's offered at and offered more often at, teams
+  (the game type's own / Teams / Free for all), its name on the vote, player size, movement (each map's own game,
+  Halo 3, Halo: Reach), Forge shortcuts, anti-cheat, team-only voice and shuffling teams before it. Only what that game
+  can take on that server is shown; the note says what isn't and why. SAVE, or SAVE FOR ALL GAMES (what was changed on
+  the screen, for every game; a changed sprint speed brings the sprint choice with it).
+- **All games.** ALL GAMES… starts every row at *Leave each game as it is*; what is set is written to every game that
+  can take it, and the answer says which were skipped and why. The sprint case is one choice and one click.
+- **Add.** The map browser, then the game type browser, of that lobby (both find by any part of a name, ReclaimerForge
+  installs included) while it runs. A stopped lobby can't check names, so typed names are taken only when they can be
+  told without it (Halo 3's own maps and game types, Workshop base maps, saved files in the content folder); otherwise
+  it says to start the lobby first. The game goes in after the selected one.
+- **The world block.** Writing a world setting on an entry that names a saved map or game type and has no world yet
+  copies that saved file's own world settings (the game type's win, as the game reads them; found in the content
+  folder's Maps and Game Modes by file name or saved name) into it first, sprint excepted, so player size,
+  movement and the rest aren't lost; the answer names what was kept. An entry's existing world keeps every other
+  setting. Sprint Off takes sprint and its speed and duration out; a world left empty is taken out, so the saved map's
+  own world settings apply again.
+
+**Commands** (the console runs these; every answer has `--json`):
+
+| command | what it does |
+|---|---|
+| `oni playlist show LOBBY [--json]` | the games, their badges and settings; with `--json` also every setting's range, which games can't take which setting and why, and the last change UNDO would put back |
+| `oni playlist set LOBBY GAME setting=value ...` | one game (its number in `show`) |
+| `oni playlist set-all LOBBY setting=value ...` | every game that can take it; the rest are named as skipped |
+| `oni playlist add LOBBY MAP GAME_TYPE [--at N] [setting=value ...]` | a new game (at the end, or at place N) |
+| `oni playlist remove LOBBY GAME` / `move LOBBY GAME TO` | take a game out (a playlist keeps at least one) / move it |
+| `oni playlist undo LOBBY [--force]` | put back what oni's last change replaced, byte for byte; again for the one before (20 kept) |
+| `oni playlist check LOBBY` | the checks below, then the running server's own, without changing anything |
+
+Settings (`setting=default` takes one back to the game's own, which removes the key): `sprint=off|unlimited|stamina`
+(also on/off), `sprint_speed=110..200` (percent; unlimited or stamina), `sprint_seconds=1..30` (stamina),
+`weight=1..100`, `players=` and `recommended_players=` (`8-16`, `12+`, `4`), `teams=on|off|default`, `name=TEXT` (1-48),
+`player_size=25..300`, `movement=map|halo3|reach`, `shortcuts=on|off`, `anti_cheat=on|off`, `team_voice=on|off`,
+`auto_teams=on|off`. The file's own keys are accepted too (`sprint_speed_percent=170`). The library commands (`oni
+playlist list|show FILE|save|use|single|delete`) are unchanged: a word ending in `.json` is a library file.
+
+**Safety.** Every save: (1) the helper's own checks, ported from the fleet's content check and the game's readers by
+version (below), each problem named by game (*game 3 (Valhalla / Slayer): sprint speed is a whole number from 110 to
+200%*), duplicates judged as the server does (a stock map by title or file name is one map, *Team Slayer* is Slayer in
+teams, a different world is a different game); (2) on a running lobby, the server's own check (`dedicated playlist show` on a hidden copy, as F3 PLAYLISTS
+does); (3) a copy of the file before it to `.oni-backup/<time>-<name>.playlist.json` beside the lobby's settings (20
+kept), the file written atomically, owned like its folder, and the change journaled (`.oni-backup/playlist-undo.json`);
+(4) on 0.9.18+ the server's reload answer read back: *applied from the next vote*, and a refusal puts the file back.
+UNDO is refused when the file changed since oni's change, unless `--force`. Edits share the lobby lock with add /
+remove / restore, and a file changed while an edit was being made is not overwritten. Logged as `ibigs-oni:
+playlist ...`. A lobby that plays one map (or several playlists by lobby size) is told so, with the way to a playlist.
+
+**Version gates** (the lobby's container image label; unknown = show only, "start it once"):
+
+| key | where | type / range | first version |
+|---|---|---|---|
+| map, game, name, weight, teams, options, rules, world, anti_cheat, voice_team_only, base_map, preview_image | every game | weight 1-100 (0 = never by itself from 0.10.5); teams true/false | 0.10.0 |
+| players, recommended_players | stock games 0.10.1, saved maps / game types 0.10.2; the playlist's own 0.10.1 | 1-128, `8-20`, `12+`, `16` | 0.10.1 / 0.10.2 |
+| start_rule, start_wait_seconds, start_at_limit, spawn_hold_seconds | stock maps with built-in game types only | | 0.10.9 |
+| auto_teams | stock maps with built-in game types only | true/false | 0.10.11 |
+| halo3, objective_look | stock maps with built-in game types only | | 0.10.12 |
+| world: sprint, sprint_speed_percent, sprint_stamina_seconds, player_scale_percent, exposure, atmospheric_fog, shortcuts_off, physics | every game | off/unlimited/stamina; 110-200 whole; 1-30; 25-300; 0.1-4; bool; bool; halo3/reach | 0.10.0 |
+| world: riders_carried, vehicle_models | every game | | 0.10.11 |
+| vote_seconds | the playlist | 5-120, or seconds by lobby size | 0.10.0 |
+| vote_choices, vote_veto, a playlist-wide world, sprint true/false | | | not in a released version: never written |
+
+"Stock" = one of Halo 3's 27 maps (title, file name or ID, or a `workshop:` base map) with a built-in game type
+(`Team Slayer` too); anything else may be a saved map or game type, which 0.10.12 reads with a narrower reader that
+refuses the stock-only keys. On a saved game type, game options are numbers or a choice's name, never true/false.
+The format (how sprint and the world block are written) lives in ONE table in the helper (`PLAYLIST_FIELDS`,
+`PLAYLIST_FORMATS`): when a released game version merges an entry's world over the saved map's, or takes a
+playlist-wide world, that table gains a row and nothing else changes.
+
 ## Add a lobby (0.9.0+ibigs.36)
 
 **Add a lobby: F7 → ADD LOBBY (A).** A customer had trouble adding a new server: first boot (and `setup`) made the
