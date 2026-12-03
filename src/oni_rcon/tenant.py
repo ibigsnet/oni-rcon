@@ -12,6 +12,8 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Select, Static
 
 from .app import OniApp, Confirm, Dialog, Form, Pick, GUIDE
+from .art import AMBER, DIM, WHITE
+from .bots_ui import BOTS_GUIDE
 from .lobby_playlist_ui import PLAYLIST_GUIDE
 from .safety import clean
 
@@ -180,6 +182,7 @@ def checklist_text(items: list, share: list | None = None) -> tuple[str, bool]:
     lines += [f'  {clean(str(n))}:  {clean(str(a))}' for n, a in share or []] or ['  on F3 once a lobby is running']
     lines += ['', 'Add a lobby: F7 → ADD LOBBY (A)']
     lines += ['Change your games (sprint, how often each comes up, add or remove maps): F12 → Playlist']
+    lines += ['Add a DJ bot that plays music in a lobby\'s voice chat: F12 → Bots']
     lines += ['', 'Step-by-step guide: https://ibigs.us/halo-3/guide   ·   F12 opens this again']
     return '\n'.join(lines), nxt is None
 
@@ -266,7 +269,7 @@ def add_answer(out: str) -> dict | None:
 
 class TenantApp(OniApp):
     TITLE = 'IBIGS Server Console'
-    GUIDE = [*GUIDE[:1], POWER_GUIDE, PLAYLIST_GUIDE, *GUIDE[1:]]
+    GUIDE = [*GUIDE[:1], POWER_GUIDE, PLAYLIST_GUIDE, BOTS_GUIDE, *GUIDE[1:]]
     PLUGINS_KEY, PLUGINS_TAB = '', False  # customer consoles don't run plug-ins; F8 is AUTOMATION here
     SHARE_SHOWN = True  # the address to give players shows from the start; x hides it (and player IPs) for a stream
     BINDINGS = [*[b for b in OniApp.BINDINGS if b.key != 'f8'], Binding('ctrl+f', 'goto', 'Find server', priority=True),
@@ -280,7 +283,7 @@ class TenantApp(OniApp):
         self.notify('Managing this VM’s lobbies. F7 starts or stops servers; F3 PLAYLISTS deploys playlists. F8 '
                     'AUTOMATION: rules (sprees, !admin, server alerts), schedules, roles, votes and Discord. On F1, e '
                     'gives the selected player a role. F6 opens ReclaimerForge. F12: settings, your games (sprint, '
-                    'add or remove maps) and Workshop mods.',
+                    'add or remove maps), a DJ bot for voice chat and Workshop mods.',
                     title='IBIGS', timeout=10)
         self.run_worker(self.first_run_checklist(), exclusive=False, group='checklist')
 
@@ -337,6 +340,7 @@ class TenantApp(OniApp):
         what = await self.push_screen_wait(Pick('SETTINGS & MODS', [
             ('Lobby settings: name, player limit, map, game type, server list, Stats & EXP', 'settings'),
             ('Playlist: the games a lobby plays (sprint, how often each comes up, add or remove)', 'playlist'),
+            ('Bots: a DJ that plays music in a lobby\'s voice chat', 'bots'),
             ('Install a Workshop mod (Steam link)', 'workshop'),
             ('Installed Workshop mods', 'mods'),
             ('Getting-started checklist', 'checklist')]))
@@ -344,6 +348,8 @@ class TenantApp(OniApp):
             await self.lobby_settings()
         elif what == 'playlist':
             await self.lobby_playlist()
+        elif what == 'bots':
+            await self.lobby_bots()
         elif what == 'workshop':
             await self.workshop_install()
         elif what == 'mods':
@@ -495,6 +501,116 @@ class TenantApp(OniApp):
                 message = text
             else:
                 await self.push_screen_wait(Notice(f'PLAYLIST · {lobby}: NOT CHANGED', text, warn=True))
+
+    async def bot_answer(self, *args: str, timeout: float = 180) -> tuple[bool, str]:
+        """Run an `oni bot` change; (it worked, the helper's sentence)."""
+        rc, out = await self.tool_run('bot', *args, '--json', timeout=timeout)
+        r = add_answer(out)
+        if r is None:
+            return False, clean_block(out) or 'The oni helper did not answer.'
+        ok = rc == 0 and r.get('state') in ('added', 'applied', 'saved', 'nothing', 'playing', 'stopped', 'removed',
+                                             'off', 'on')
+        return ok, clean(str(r.get('text', '')))
+
+    async def pick_bot_music(self, songs: list, title: str) -> list | None:
+        """The music, then whether it loops: the helper's --music arguments, or None."""
+        from .bots_ui import HOW_TO_ADD_MUSIC, RIGHTS, music_args, music_choices
+        if not any(not s.get('why') for s in songs):
+            await self.push_screen_wait(Notice(title, 'There is no song in the Music folder the bot can play yet.\n\n'
+                                               + HOW_TO_ADD_MUSIC + '\n\n' + RIGHTS, warn=True))
+            return None
+        while True:
+            choice = await self.push_screen_wait(Pick(f'{title} · WHAT DOES IT PLAY?', music_choices(songs)))
+            if not choice:
+                return None
+            if not choice.startswith('bad:'):
+                break
+            self.notify('That song can\'t be played; pick another one.', severity='warning', timeout=6)
+        one = choice.startswith('song:')
+        loop = await self.push_screen_wait(Pick(f'{title} · WHEN IT ENDS', [
+            ('Play it again from the start (loop)' if one else 'Start the folder again (loop)', 'loop'),
+            ('Stop after it' if one else 'Stop after the last song', 'once')]))
+        if not loop:
+            return None
+        return music_args(choice, loop == 'loop')
+
+    async def lobby_bots(self) -> None:
+        """F12 > Bots: every bot with its state; round and round until it's closed. Every change is the helper's
+        (`oni bot add|play|stop|next|music|off|on|remove LOBBY NAME --json`); the screen reopens with its sentence."""
+        from .bots_ui import RIGHTS, BotsScreen
+        cursor, message = 0, ''
+        while True:
+            rc, out = await self.tool_run('bot', 'list', '--json', timeout=120)
+            try:
+                st = json.loads(out.strip().splitlines()[-1])
+                if not isinstance(st, dict) or 'bots' not in st:
+                    raise ValueError(st)
+            except (ValueError, IndexError):
+                await self.push_screen_wait(Notice('BOTS', clean_block(out) or 'The oni helper could not list the bots.',
+                                                   warn=True))
+                return
+            screen = BotsScreen(st, cursor, message)
+            got = await self.push_screen_wait(screen)
+            if not got:
+                return
+            what, b = got
+            cursor, message = screen.cursor, ''
+            args = None
+            if what == 'add':
+                lobs = st.get('lobbies') or []
+                if not lobs:
+                    await self.push_screen_wait(Notice('ADD DJ BOT', 'Could not read your lobbies.', warn=True))
+                    continue
+                opts = [(Text.assemble((clean(l['lobby']), WHITE), (f"  {clean(l.get('name') or '')}", DIM),
+                                       ('' if l.get('can_add') else f"   {clean(l.get('why') or '')}", AMBER)),
+                         l['lobby']) for l in lobs]
+                lobby = lobs[0]['lobby'] if len(lobs) == 1 else await self.push_screen_wait(
+                    Pick('ADD DJ BOT · WHICH LOBBY?', opts))
+                if not lobby:
+                    continue
+                row = next((l for l in lobs if l['lobby'] == lobby), {})
+                if not row.get('can_add', True):
+                    await self.push_screen_wait(Notice(f'ADD DJ BOT · {lobby}', clean(row.get('why') or ''), warn=True))
+                    continue
+                f = await self.push_screen_wait(Form(f'ADD DJ BOT · {lobby}', [('name', 'The bot\'s name', 'DJ')],
+                                                     verb='NEXT', required=('name',),
+                                                     note='Players see this name in chat and in voice, marked [BOT]. '
+                                                          'Up to 15 letters or numbers; spaces, _ and - too.'))
+                if not f:
+                    continue
+                music = await self.pick_bot_music(st.get('songs') or [], f'ADD DJ BOT · {lobby}')
+                if not music:
+                    continue
+                if not await self.push_screen_wait(Confirm(
+                        f"ADD DJ BOT · {lobby}", f"{clean(f['name'])} joins {lobby} and starts playing.\n\n{RIGHTS}",
+                        verb='ADD', danger=False)):
+                    continue
+                args = ['add', lobby, f['name'], *music]
+            elif what == 'music':
+                music = await self.pick_bot_music(st.get('songs') or [], f"MUSIC · {clean(b['name'])}")
+                if not music:
+                    continue
+                args = ['music', b['lobby'], b['name'], *music]
+            elif what == 'remove':
+                if not await self.push_screen_wait(Confirm(
+                        f"REMOVE {clean(b['name'])}", f"{clean(b['name'])} leaves {clean(b['lobby'])} and is removed. "
+                        "When it's the lobby's last bot, the lobby's settings go back to how they were before it.",
+                        verb='REMOVE')):
+                    continue
+                args = ['remove', b['lobby'], b['name']]
+            elif what == 'power':
+                args = ['on' if not b.get('enabled', True) else 'off', b['lobby'], b['name']]
+            elif what in ('play', 'stop', 'next'):
+                args = [what, b['lobby'], b['name']]
+            if not args:
+                continue
+            self.notify('Working on it…' if args[0] != 'add' else 'Adding the bot: this takes up to half a minute…',
+                        title='Bots', timeout=6)
+            ok, text = await self.bot_answer(*args)
+            if ok:
+                message = text
+            else:
+                await self.push_screen_wait(Notice('BOTS: NOT DONE', text, warn=True))
 
     async def pick_map_and_mode(self, lobby: str) -> tuple[str | None, str | None]:
         """A map, then a game type, from the lobby's own lists (the map browser, which finds by any part of a name)
