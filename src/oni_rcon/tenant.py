@@ -304,7 +304,7 @@ class TenantApp(OniApp):
             ('Add a lobby on this server (F7 → ADD LOBBY)', 'lobby'),
             ('Connect to a Halo 3 server on another machine (closes the console while you set it up)', 'other')]))
         if what == 'lobby':
-            self.action_power()
+            await self.power_flow()
         elif what == 'other':
             self.exit('setup')
 
@@ -578,6 +578,10 @@ class TenantApp(OniApp):
 
     @work(exclusive=True, group='dialog')
     async def action_power(self) -> None:
+        await self.power_flow()
+
+    async def power_flow(self) -> None:
+        """F7: the START / STOP window and whatever is chosen in it."""
         select, note = None, ''
         while True:
             rc, out = await self.power_run('status', '--json')
