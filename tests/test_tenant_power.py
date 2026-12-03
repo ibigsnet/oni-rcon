@@ -275,7 +275,7 @@ def test_f7_add_lobby_names_confirms_adds_and_shows_it_selected(tmp_path, monkey
             assert "h3-04" in note and "203.0.113.7:20007" in note
             await pilot.press("escape")
             await pilot.pause(0.2)
-        assert calls_of(log) == ["status --json", "add --check --json", "add --yes --no-wait --json -- -=Desert Bus=-",
+        assert calls_of(log) == ["status --json", "add --check --json", "add --yes --no-wait --json --expect=h3-04:20007 -- -=Desert Bus=-",
                                  "status --json"]
 
     asyncio.run(go())
@@ -332,3 +332,9 @@ def test_f7_add_remove_and_restore_fit_one_line_each_at_80_columns(tmp_path, mon
                 assert 0 <= button.region.x < button.region.right <= 80
 
     asyncio.run(go())
+
+
+def test_add_answer_skips_a_stray_line_after_the_json():
+    from oni_rcon.tenant import add_answer
+    assert add_answer('{"state": "added", "lobby": "h3-04"}\nlogger: something\n')["lobby"] == "h3-04"
+    assert add_answer("usage: oni ...") is None

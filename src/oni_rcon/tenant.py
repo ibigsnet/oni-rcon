@@ -242,20 +242,24 @@ def toggle_changes(cur: dict, got: dict) -> list:
 POWER_GUIDE = ('F7  START / STOP  ·  your lobbies', [
     ('Start / stop', 'F7 lists your lobbies. Pick one (or 0 for all), then START (S), RESTART (R) or STOP (X). Anyone '
                      'playing is shown first, and you confirm before they are disconnected.'),
-    ('Add a lobby', 'F7 → ADD LOBBY (A): a new lobby with its own settings and its own address, started for you. If '
-                    'your plan has no room for another one, it says so and what you can do.'),
+    ('Add a lobby', 'F7 → ADD LOBBY (A): a new lobby with its own settings and its own address, started for you once '
+                    'Halo 3 is installed. If your plan has no room for another one, it says so and what you can do.'),
     ('Remove', 'F7 → REMOVE LOBBY (D) takes a lobby you don\'t use out of your list. It is kept 7 days: RESTORE '
                'brings it back as it was.'),
 ])
 
 
 def add_answer(out: str) -> dict | None:
-    """The helper's last JSON line for `oni add`, or None (an older helper that doesn't know it)."""
-    try:
-        r = json.loads(out.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        return None
-    return r if isinstance(r, dict) and r.get('state') else None
+    """The helper's answer for `oni add` (its last JSON line: a stray line after it is skipped), or None (an older
+    helper that doesn't know the command)."""
+    for line in reversed((out or '').strip().splitlines()):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and r.get('state'):
+            return r
+    return None
 
 
 class TenantApp(OniApp):
@@ -528,17 +532,21 @@ class TenantApp(OniApp):
         left = plan.get('left_after')
         body = (f"{lobby}  {name}\n\nA new lobby for up to {plan.get('players', 16)} players, with its own settings: "
                 "nothing is copied from your other lobbies (no bans, stats or admins). It starts as soon as it is "
-                f"added (usually 1-3 minutes).\n\nPlayers join it at: {address}")
+                f"added (usually 1-3 minutes) if Halo 3 is installed on the server.\n\nPlayers join it at: {address}")
         if isinstance(left, int):
             body += f"\nYour plan then has room for {left} more lobb{'y' if left == 1 else 'ies'}."
         if not await self.push_screen_wait(Confirm('ADD LOBBY', body, verb='ADD LOBBY', danger=False)):
             return None
         self.notify(f'Adding {lobby}…', title='Add lobby', timeout=8)
-        rc, out = await self.power_run('add', '--yes', '--no-wait', '--json', '--', name)
+        # --expect: the lobby and port shown above, or nothing (the helper's own start is bounded at 10 minutes)
+        rc, out = await self.tool_run('add', '--yes', '--no-wait', '--json',
+                                      f"--expect={plan.get('lobby')}:{plan.get('port')}", '--', name,
+                                      timeout=POWER_TIMEOUT + 300)
         r = add_answer(out)
         if not r or r.get('state') != 'added':
             await self.push_screen_wait(Notice('ADD LOBBY: NOT DONE', clean(str((r or {}).get('text', ''))) or
-                                               clean_block(out), warn=True))
+                                               'The lobby could not be added this time. Open F7 to see your lobbies, '
+                                               'then try again; if it keeps happening, ask IBIGS support.', warn=True))
             return None
         lobby, address = clean(str(r.get('lobby', lobby))), clean(str(r.get('address', address)))
         if r.get('started') and self.playlist_tool():
