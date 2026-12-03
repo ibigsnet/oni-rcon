@@ -1,5 +1,79 @@
 # IBIGS Reclaimer terminal
 
+## Bots: a DJ for a lobby's voice chat (0.9.0+ibigs.38)
+
+**F12 → Bots.** A paying host asked how to "connect a DJ bot". Project Reclaimer 0.10 ships `reclaimer-bot`, which
+joins a dedicated server's chat and voice (players see it marked `[BOT]`; it takes no player slot) when the server has
+`allow_bots = true` and the bot's player ID holds a role with `bots.run`. By hand that was a download, a key, two
+settings edits and a command line. Now it's one screen, and the `oni` helper does the rest.
+
+- **The screen.** Every bot with its lobby, its state (*playing <song> (N players on)*, *stopped*, *joining*, *can't
+  reach the lobby: why*, *switched off*) and its music; a fuzzy find box; ADD DJ BOT (a), PLAY (p), STOP (s), NEXT SONG
+  (n, for a bot that plays the whole folder), CHANGE MUSIC (m), TURN OFF / TURN ON (o), REMOVE (Del, asks first). The
+  getting-started checklist, the F1 help (an F12 › BOTS page) and the welcome note point to it.
+- **Add.** Which lobby (a lobby whose game is too old says so plainly), a name (1-15 letters, numbers, spaces, `_` or
+  `-`: the game's nickname rules), the music (the whole Music folder shuffled or in order, or one song; a song the bot
+  can't play is listed with why), and loop or once. Then it joins and plays. The screens say *Use music you have the
+  right to play*; nothing else is said about music rights.
+- **Music.** `.wav` files (PCM or float, any rate) in the content folder's `Music` folder: the Upload folder moves a
+  `.wav` there by itself (checked to be a WAV file, up to 100 MB; the same name again replaces it), or SFTP. A song can
+  be up to 10 minutes and 100 MB: the bot holds a song in memory about six times over while it plays it.
+
+### What the helper does (`oni bot`)
+
+```
+oni bot list [--json]                      every bot: lobby, music, state (and with --json each lobby's can_add/why)
+oni bot songs [--json]                     the Music folder's songs, with their length or why they can't be played
+oni bot add LOBBY NAME [--music all|SONG] [--shuffle] [--loop] [--check]
+oni bot play|stop|next LOBBY NAME
+oni bot music LOBBY NAME --music all|SONG [--shuffle] [--loop]
+oni bot off|on LOBBY NAME                  off: it leaves and stays off, also after a reboot, until on
+oni bot remove LOBBY NAME
+```
+
+Every command takes `--json` (`{"lobby", "name", "state", "text"}`; state `added`, `playing`, `stopped`, `removed`,
+`off`, `on`, `saved`, `refused` or `failed`) and holds the same lock as add / remove / restore of lobbies.
+
+- **The program, pre-packaged.** Every oni release carries the Linux x86_64 `reclaimer-bot` builds of the game
+  versions it knows (`bots/` in the bundle: 0.10.11 and 0.10.12 in ibigs.38), each pinned in the kit's `bots.lock`
+  (the game release's tarball sha256, which its SHA256SUMS.txt, the GitHub asset digest and our download all agreed
+  on, and the program's own sha256) and checked again by the bundle's SHA256SUMS. The bot that matches the lobby's game
+  version (its image label, as the hide / Stats toggles read it) is checked against its sha256 and copied to
+  `/var/lib/ibigs/bots/bin/` (so an update that prunes an older release never pulls a running bot's program away). A
+  game newer than every carried bot gets the newest one (a bot presents the release the server advertises). Bots need
+  game **0.10.11** or newer (the first bot that rejoins by itself and says every error in words); `allow_bots` itself
+  exists since 0.10.0. Customers download nothing; there is no mirror path for bots: they come with the signed release.
+- **The sandbox.** One container per bot, of the lobby's own image (already on the server; only its glibc is used),
+  running only the bot program: `--read-only`, `--cap-drop ALL`, `no-new-privileges`, user `61000:61000` (owns nothing
+  on the host but its key file), `--memory 768m` (no swap), `--cpus 0.25`, `--pids-limit 32`, `nofile 256`, no core
+  dumps, no health check, logs 2 x 1 MB. Network: the internal Docker network `ibigs-bots` (no route out, no DNS);
+  the host is its gateway, and the lobby is reached on its game port there (lobbies run on the host network). Nothing
+  listens; RCON (127.0.0.1) and the web console are out of reach. Mounts, all read-only: the program, its key file
+  (its identity) and the `Music` folder. It never sees the stack, the lobby's settings, the RCON password or the host.
+- **The settings.** The lobby's own `[[server]]` block gets `allow_bots = true` and a `[server.roles.ibigs-bots]`
+  table (title DJ, rank 11: mods can still mute or kick it; `can = ["bots.run"]`, `players` = the bots' IDs), written
+  like the hide / Stats toggles: a backup in `.oni-backup`, the file re-read and compared (a layout it can't edit
+  safely is refused), the server's own reload answer read, and the file put back on a refusal (and then nothing is
+  added). Removing the lobby's last bot takes the role out and puts `allow_bots` back as it was before the first bot
+  (absent, true or false): the file comes back byte for byte.
+- **The key.** Made by the bot's own `id` in the same sandbox with no network at all, then kept as
+  `/var/lib/ibigs/bots/keys/<bot>.key` (owner 61000, 0400, in a root-only folder). Never printed. Removed with the bot.
+- **The driver.** `ibigs-bot@<bot>.service` (enabled: back after a reboot; `off` disables it) runs `oni bot-run <bot>`
+  as root under `ProtectSystem=strict`. It starts the container (`join GATEWAY:PORT --name NAME --key /bot/key
+  --reconnect`, and the lobby's join password if it has one), sends `{"play": "wav:/music/<song>", "loop": ...}`,
+  `{"stop": true}` and `{"quit": true}` on its stdin, follows `joined`, `members`, `played` (the next song), `error` (a
+  song it can't play is skipped; three in a row stop it with why), `left` and `reconnecting`, and writes
+  `/run/ibigs-bots/<bot>.json` for the screen. Play / stop / next / music are a numbered command in
+  `/var/lib/ibigs/bots/bots.json` plus a reload (SIGHUP). A lobby that is stopped, changed (a game update, a new port
+  or password) or gone is waited for and rejoined with the matching program; a song that ends the bot for memory is
+  skipped from then on.
+- **Room.** A lobby takes 8 bots (the game's limit). A bot needs about 1 GB of free memory to start and a quarter of a
+  core within the plan's processor budget next to the running lobbies; otherwise it says so plainly.
+- **Measured on korytest (3 Dec 2026, 0.10.12).** Steady: about 1 % of a core and 17-170 MiB while playing; loading a
+  7-minute 48 kHz stereo WAV peaked at 480 MiB, a 100 MB one at 593 MiB (which is why the limit is 768 MiB). From
+  inside the box: `/srv/ibigs` doesn't exist, `/` is read-only, no capabilities, no route to 1.1.1.1, GitHub, RCON,
+  the web console or the host's loopback.
+
 ## A lobby's playlist, game by game (0.9.0+ibigs.37)
 
 **F12 → Playlist.** A paying host couldn't turn sprint on. In Project Reclaimer 0.10.12 sprint in a playlist is each
