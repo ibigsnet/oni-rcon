@@ -46,16 +46,19 @@ Every command takes `--json` (`{"lobby", "name", "state", "text"}`; state `added
 - **The sandbox.** One container per bot, of the lobby's own image (already on the server; only its glibc is used),
   running only the bot program: `--read-only`, `--cap-drop ALL`, `no-new-privileges`, user `61000:61000` (owns nothing
   on the host but its key file), `--memory 768m` (no swap), `--cpus 0.25`, `--pids-limit 32`, `nofile 256`, no core
-  dumps, no health check, logs 2 x 1 MB. Network: the internal Docker network `ibigs-bots` (no route out, no DNS);
-  the host is its gateway, and the lobby is reached on its game port there (lobbies run on the host network). Nothing
-  listens; RCON (127.0.0.1) and the web console are out of reach. Mounts, all read-only: the program, its key file
+  dumps, no health check, logs 2 x 1 MB. Network: the internal Docker network `ibigs-bots` (no route out, no DNS, bots
+  can't reach each other); the host is its gateway, and the lobby is reached on its game port there (lobbies run on
+  the host network). A firewall chain `IBIGS-BOTS` (INPUT from that bridge; made again by the driver after a reboot,
+  taken out with the last bot) lets the bots reach only the lobbies' UDP game ports: not SSH or anything else that
+  listens on all addresses. Nothing listens in the box; RCON (127.0.0.1) and the web console are out of reach. Mounts, all read-only: the program, its key file
   (its identity) and the `Music` folder. It never sees the stack, the lobby's settings, the RCON password or the host.
 - **The settings.** The lobby's own `[[server]]` block gets `allow_bots = true` and a `[server.roles.ibigs-bots]`
   table (title DJ, rank 11: mods can still mute or kick it; `can = ["bots.run"]`, `players` = the bots' IDs), written
   like the hide / Stats toggles: a backup in `.oni-backup`, the file re-read and compared (a layout it can't edit
   safely is refused), the server's own reload answer read, and the file put back on a refusal (and then nothing is
   added). Removing the lobby's last bot takes the role out and puts `allow_bots` back as it was before the first bot
-  (absent, true or false): the file comes back byte for byte.
+  (absent, true or false): the same settings as before (an `allow_bots` line that was there may move to the end of
+  its block).
 - **The key.** Made by the bot's own `id` in the same sandbox with no network at all, then kept as
   `/var/lib/ibigs/bots/keys/<bot>.key` (owner 61000, 0400, in a root-only folder). Never printed. Removed with the bot.
 - **The driver.** `ibigs-bot@<bot>.service` (enabled: back after a reboot; `off` disables it) runs `oni bot-run <bot>`
