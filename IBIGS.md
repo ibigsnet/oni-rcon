@@ -31,6 +31,8 @@ F12 getting-started checklist ends with "Add a lobby: F7 → ADD LOBBY (A)".
   port it showed (`--expect=h3-NN:PORT`), so a different one is never added silently.
 - Names are written as TOML strings (emoji and accents work); control and text-direction characters are refused.
   An interrupted add (Ctrl+C, a closed window) is undone before it stops.
+- RESTORE (and `oni restore`) now also stays within the same budget: a lobby comes back only if it fits next to
+  the ones there.
 - Without Halo 3 installed yet, the lobby is added but not started (F7 → START once setup has installed it).
 - The restore button's label is now RESTORE LOBBY (N), so ADD, REMOVE and RESTORE fit one line each at 80 columns.
 - **+ ADD SERVER** on a customer console asks first: a lobby on this server (opens F7 for ADD LOBBY) or a server on
