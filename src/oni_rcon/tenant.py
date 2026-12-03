@@ -12,6 +12,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Select, Static
 
 from .app import OniApp, Confirm, Dialog, Form, Pick, GUIDE
+from .lobby_playlist_ui import PLAYLIST_GUIDE
 from .safety import clean
 
 # IBIGS 2026-10-09: F7 = start / stop / restart this VM's lobbies. The work is done by the `oni` wrapper
@@ -178,6 +179,7 @@ def checklist_text(items: list, share: list | None = None) -> tuple[str, bool]:
     lines += ['', 'SHARE / JOIN ADDRESS (what players use; F3 shows it, c copies it):']
     lines += [f'  {clean(str(n))}:  {clean(str(a))}' for n, a in share or []] or ['  on F3 once a lobby is running']
     lines += ['', 'Add a lobby: F7 → ADD LOBBY (A)']
+    lines += ['Change your games (sprint, how often each comes up, add or remove maps): F12 → Playlist']
     lines += ['', 'Step-by-step guide: https://ibigs.us/halo-3/guide   ·   F12 opens this again']
     return '\n'.join(lines), nxt is None
 
@@ -264,7 +266,7 @@ def add_answer(out: str) -> dict | None:
 
 class TenantApp(OniApp):
     TITLE = 'IBIGS Server Console'
-    GUIDE = [*GUIDE[:1], POWER_GUIDE, *GUIDE[1:]]
+    GUIDE = [*GUIDE[:1], POWER_GUIDE, PLAYLIST_GUIDE, *GUIDE[1:]]
     PLUGINS_KEY, PLUGINS_TAB = '', False  # customer consoles don't run plug-ins; F8 is AUTOMATION here
     SHARE_SHOWN = True  # the address to give players shows from the start; x hides it (and player IPs) for a stream
     BINDINGS = [*[b for b in OniApp.BINDINGS if b.key != 'f8'], Binding('ctrl+f', 'goto', 'Find server', priority=True),
@@ -277,7 +279,8 @@ class TenantApp(OniApp):
         super().welcome()
         self.notify('Managing this VM’s lobbies. F7 starts or stops servers; F3 PLAYLISTS deploys playlists. F8 '
                     'AUTOMATION: rules (sprees, !admin, server alerts), schedules, roles, votes and Discord. On F1, e '
-                    'gives the selected player a role. F6 opens ReclaimerForge. F12: settings and Workshop mods.',
+                    'gives the selected player a role. F6 opens ReclaimerForge. F12: settings, your games (sprint, '
+                    'add or remove maps) and Workshop mods.',
                     title='IBIGS', timeout=10)
         self.run_worker(self.first_run_checklist(), exclusive=False, group='checklist')
 
@@ -333,11 +336,14 @@ class TenantApp(OniApp):
     async def action_settings_menu(self) -> None:
         what = await self.push_screen_wait(Pick('SETTINGS & MODS', [
             ('Lobby settings: name, player limit, map, game type, server list, Stats & EXP', 'settings'),
+            ('Playlist: the games a lobby plays (sprint, how often each comes up, add or remove)', 'playlist'),
             ('Install a Workshop mod (Steam link)', 'workshop'),
             ('Installed Workshop mods', 'mods'),
             ('Getting-started checklist', 'checklist')]))
         if what == 'settings':
             await self.lobby_settings()
+        elif what == 'playlist':
+            await self.lobby_playlist()
         elif what == 'workshop':
             await self.workshop_install()
         elif what == 'mods':
@@ -401,6 +407,109 @@ class TenantApp(OniApp):
             self.action_refresh()
         else:
             await self.push_screen_wait(Notice(f'SETTINGS · {lobby}: NOT CHANGED', text, warn=True))
+
+    async def playlist_answer(self, *args: str) -> tuple[bool, str]:
+        """Run an `oni playlist` change; (it worked, the helper's sentence)."""
+        rc, out = await self.tool_run('playlist', *args, '--json', timeout=POWER_TIMEOUT)
+        r = add_answer(out)
+        if r is None:
+            return False, clean_block(out) or 'The oni helper did not answer.'
+        return rc == 0 and r.get('state') in ('saved', 'applied', 'nothing'), clean(str(r.get('text', '')))
+
+    async def lobby_playlist(self, lobby: str | None = None) -> None:
+        """F12 > Playlist: one lobby's games, round and round until it's closed; every change goes through the helper
+        (`oni playlist ... LOBBY`), which checks it, asks the server, backs up and saves, and the screen reopens on
+        the new state with the helper's sentence on it."""
+        from .lobby_playlist_ui import GameSettings, LobbyPlaylist, setting_note
+        if lobby is None:
+            names = await self.lobby_names()
+            if not names:
+                self.notify('Could not read your lobbies.', title='Playlist', severity='warning', timeout=8)
+                return
+            lobby = names[0] if len(names) == 1 else await self.push_screen_wait(
+                Pick('PLAYLIST · WHICH LOBBY?', [(n, n) for n in names]))
+            if not lobby:
+                return
+        cursor, message = 0, ''
+        while True:
+            rc, out = await self.tool_run('playlist', 'show', lobby, '--json', timeout=120)
+            try:
+                st = json.loads(out.strip().splitlines()[-1])
+                if not isinstance(st, dict) or 'games' not in st:
+                    raise ValueError(st)
+            except (ValueError, IndexError):
+                await self.push_screen_wait(Notice(f'PLAYLIST · {lobby}', clean_block(out) or
+                                                   'The oni helper could not read this playlist.', warn=True))
+                return
+            if not st['games'] and st.get('why'):
+                await self.push_screen_wait(Notice(f'PLAYLIST · {lobby}', clean(st['why'])))
+                return
+            got = await self.push_screen_wait(LobbyPlaylist(st, cursor, message))
+            if not got:
+                return
+            what, i = got
+            cursor, message = i, ''
+            games = st['games']
+            args = None
+            if what in ('edit', 'all'):
+                chosen = [games[i]] if what == 'edit' else [g for g in games if not g.get('coop')] or games
+                title = (f"GAME {games[i]['n']} · {clean(games[i].get('map') or 'co-op')} / "
+                         f"{clean(games[i].get('name') or games[i].get('game') or '')}") if what == 'edit' \
+                    else f'ALL {len(games)} GAMES · {lobby}'
+                res = await self.push_screen_wait(GameSettings(title, st['fields'], chosen, all_mode=what == 'all',
+                                                               note=setting_note(st, chosen)))
+                if not res:
+                    continue
+                pairs = [f'{k}={v}' for k, v in res['changes'].items()]
+                args = ['set-all', lobby, *pairs] if res['all'] else ['set', lobby, str(games[i]['n']), *pairs]
+            elif what == 'add':
+                mp, md = await self.pick_map_and_mode(lobby)
+                if not (mp and md):
+                    continue
+                at = min(i + 2, len(games) + 1)
+                args, cursor = ['add', lobby, mp, md, '--at', str(at)], at - 1
+            elif what == 'remove':
+                g = games[i]
+                if not await self.push_screen_wait(Confirm(
+                        f"REMOVE GAME {g['n']}", f"{clean(g.get('map') or 'co-op')} / "
+                        f"{clean(g.get('name') or g.get('game') or '')} leaves this lobby's playlist. UNDO brings it "
+                        "back.", verb='REMOVE')):
+                    continue
+                args = ['remove', lobby, str(g['n'])]
+            elif what in ('up', 'down'):
+                to = i + (-1 if what == 'up' else 1)
+                if not 0 <= to < len(games):
+                    continue
+                args, cursor = ['move', lobby, str(i + 1), str(to + 1)], to
+            elif what == 'undo':
+                if not await self.push_screen_wait(Confirm(
+                        'UNDO', 'Put back what this change replaced:\n\n  '
+                        + clean(str((st.get('undo') or {}).get('what', ''))), verb='UNDO', danger=False)):
+                    continue
+                args = ['undo', lobby]
+            if not args:
+                continue
+            self.notify('Checking with the server and saving…', title=f'Playlist · {lobby}', timeout=4)
+            ok, text = await self.playlist_answer(*args)
+            if ok:
+                message = text
+            else:
+                await self.push_screen_wait(Notice(f'PLAYLIST · {lobby}: NOT CHANGED', text, warn=True))
+
+    async def pick_map_and_mode(self, lobby: str) -> tuple[str | None, str | None]:
+        """A map, then a game type, from the lobby's own lists (the map browser, which finds by any part of a name)
+        when it's running; else typed, and the server checks the names when it starts."""
+        st = next((s for s in self.stations if lobby in (getattr(s.server, 'name', None), s.label)), None)
+        if st is not None and st.online and st.data.get('maps', {}).get('entries') \
+                and st.data.get('modes', {}).get('entries'):
+            mp = await self.browse(st, 'maps', f'ADD A GAME · {lobby} · MAP')
+            md = mp and await self.browse(st, 'modes', f'ADD A GAME · {mp} · GAME TYPE')
+            return mp, md
+        f = await self.push_screen_wait(Form(
+            'ADD A GAME', [('map', 'Map (as the server names it)', ''), ('game', 'Game type', '')], verb='ADD',
+            required=('map', 'game'), note=f"{lobby} isn't running, so its maps can't be listed: type the names. "
+                                           "The server checks them when it starts."))
+        return (f['map'], f['game']) if f else (None, None)
 
     async def workshop_install(self) -> None:
         got = await self.push_screen_wait(Form('INSTALL A WORKSHOP MOD', [
