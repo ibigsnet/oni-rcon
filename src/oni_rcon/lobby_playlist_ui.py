@@ -372,6 +372,8 @@ PLAYLIST_GUIDE = ("F12 › PLAYLIST  ·  the games a lobby plays", [
                            "SAVE FOR ALL GAMES on one game's screen does the same with what that screen shows."),
     ("Add, remove, move", "ADD (a) picks a map and a game type the server has; REMOVE (Del); UP / DOWN ([ ]) change "
                           "the order. UNDO (u) puts back what your last change replaced."),
+    ("The vote", "How many games the end-of-game vote offers (2 to 7, or no vote) and whether it offers None of "
+                 "the above are a lobby setting: F12 → Lobby settings (game 0.10.13 or newer)."),
     ("Safe by design", "Every change is checked before it's saved, the server is asked too, and nothing is saved "
                        "that it would refuse: you're told which game and why. It takes effect from the next vote; "
                        "players stay on."),

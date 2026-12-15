@@ -1,4 +1,4 @@
-## IBIGS fork: current release 0.9.0+ibigs.38 (3 December 2026)
+## IBIGS fork: current release 0.9.0+ibigs.39 (15 December 2026)
 
 This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
 behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
@@ -6,6 +6,12 @@ pull from GitHub: they get signed releases through IBIGS's update channel (**F9*
 
 ### Latest releases
 
+- **0.9.0+ibigs.39** (15 Dec): **choose how many games the end-of-game vote offers.** F12 → Lobby settings: Games on
+  the end-of-game vote (2 to 7, the default 3, or no vote: the next game is picked at random by weight) and None of
+  the above on or off. It applies from the next vote, no restart. Shown for servers on game 0.10.13 or newer; before
+  you save anything but 3 games with None of the above, the console warns that players on game 0.10.12 or older can't
+  vote on it. When a lobby's playlist sets its own vote, the console says so. On the command line: `oni vote [LOBBY|all]
+  [GAMES] [veto=on|off]` and `oni settings LOBBY vote_choices=N vote_veto=on|off` (IBIGS.md).
 - **0.9.0+ibigs.38** (3 Dec): **a DJ bot for your lobby's voice chat.** F12 → Bots → ADD DJ BOT: pick the lobby,
   name the bot and pick its music (the whole Music folder shuffled or in order, or one song; on a loop or once). It
   joins at once, players hear it in voice chat and see it marked [BOT], and it takes no player slot. PLAY, STOP, NEXT
