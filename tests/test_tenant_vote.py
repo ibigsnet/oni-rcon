@@ -5,6 +5,8 @@ players on 0.10.12 or older games can't use."""
 import asyncio
 import json
 
+from textual.widgets import Select
+
 from oni_rcon.app import Confirm, Form, Pick
 from oni_rcon.config import Server
 from oni_rcon.demo import serve_fakes
@@ -50,6 +52,7 @@ def test_only_a_changed_row_is_sent():
     assert vote_changes({**NEW, "vote_veto": False}, {"vote_veto": "on"}) == ["vote_veto=on"]
     assert vote_changes(NEW, {"vote_choices": "0"}) == ["vote_choices=0"]
     assert vote_changes(BASE, {"max_players": "20"}) == []
+    assert vote_changes(NEW, {"vote_choices": "", "vote_veto": ""}) == []     # a row read before it had a value
 
 
 def test_the_warning_is_for_any_vote_but_three_games_with_none_of_the_above():
@@ -63,6 +66,7 @@ def test_the_warning_is_for_any_vote_but_three_games_with_none_of_the_above():
     assert vote_warning(NEW, {"vote_choices": "0", "vote_veto": "off"}) == ""       # no vote: nobody is left out
     assert vote_warning({**NEW, "vote_choices": 6}, {"vote_choices": "3", "vote_veto": "on"}) == ""  # back to 3
     assert vote_warning({**NEW, "vote_choices": 6}, {"vote_choices": "6", "max_players": "20"}) == ""  # not changed
+    assert "6 games:" in vote_warning(NEW, {"vote_choices": "6", "vote_veto": ""})       # a blank row: as it is
 
 
 def test_player_facing_words_name_no_settings_keys():
@@ -110,6 +114,12 @@ def run_settings(tmp_path, monkeypatch, settings, choose, confirm=None):
                 await pilot.pause(0.05)
                 if isinstance(app.screen, Form):
                     break
+            # a Select takes its first value when it mounts: until then SAVE would read it as blank (a slow CI
+            # runner showed it), so wait for every row to have one
+            for _ in range(120):
+                if all(isinstance(s.value, str) for s in app.screen.query(Select)):
+                    break
+                await pilot.pause(0.05)
             seen["fields"] = [k for k, *_ in app.screen.fields]
             seen["note"] = app.screen.note
             for key, value in choose.items():
