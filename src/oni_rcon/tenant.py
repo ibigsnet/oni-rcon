@@ -183,6 +183,7 @@ def checklist_text(items: list, share: list | None = None) -> tuple[str, bool]:
     lines += ['', 'Add a lobby: F7 → ADD LOBBY (A)']
     lines += ['Change your games (sprint, how often each comes up, add or remove maps): F12 → Playlist']
     lines += ['Add a DJ bot that plays music in a lobby\'s voice chat: F12 → Bots']
+    lines += ['More or fewer games on the end-of-game vote: F12 → Lobby settings']
     lines += ['', 'Step-by-step guide: https://ibigs.us/halo-3/guide   ·   F12 opens this again']
     return '\n'.join(lines), nxt is None
 
@@ -241,6 +242,83 @@ def toggle_changes(cur: dict, got: dict) -> list:
     if 'stats' in got and (got['stats'] == 'on') != bool(cur.get('report_games', True)):
         out.append(f"report_games={got['stats']}")
     return out
+
+
+# The end-of-game vote's size (Project Reclaimer 0.10.13+): how many games each vote offers (2 to 7, or no vote) and
+# whether it offers None of the above, per lobby, on the same SETTINGS screen. The oni helper writes them into the
+# lobby's own settings (`oni settings LOBBY vote_choices=N vote_veto=on|off`), checks the game version first and reads
+# the server's answer back. A playlist that sets its own vote counts over the lobby's: the note names it. Players whose
+# game is 0.10.12 or older can't vote on anything but 3 games with None of the above: the note says so, and saving such
+# a vote asks first. A helper too old to know the vote shows neither row.
+VOTE_KEYS = ('vote_choices', 'vote_veto')
+VOTE_GAMES = [('3 games (the default)', '3'), ('2 games', '2'), ('4 games', '4'), ('5 games', '5'), ('6 games', '6'),
+              ('7 games (the most)', '7'), ('No vote: the next game is picked at random, by weight', '0')]
+VETO_CHOICES = [('On: players can turn down all the games (the default)', 'on'),
+                ('Off: the vote always picks one of its games', 'off')]
+OLDER_GAMES = ("Players whose game is 0.10.12 or older can vote only on 3 games with None of the above; on any other "
+               "vote they see no vote and read the games in the chat.")
+
+
+def vote_fields(cur: dict) -> list:
+    """The vote's two choice rows for `oni settings LOBBY --json`'s answer, only when this server can take them."""
+    if not cur.get('can_vote'):
+        return []
+    return [('vote_choices', 'Games on the end-of-game vote',
+             _current_first(VOTE_GAMES, str(cur.get('vote_choices', 3)))),
+            ('vote_veto', 'None of the above on the vote',
+             _current_first(VETO_CHOICES, 'on' if cur.get('vote_veto', True) else 'off'))]
+
+
+def playlist_vote_text(own: list) -> str:
+    """What the lobby's playlist(s) set for the vote themselves, which counts over the rows here."""
+    words = []
+    for p in own or []:
+        parts = []
+        if 'vote_choices' in p:
+            parts.append('no vote' if p['vote_choices'] == 0 else f"{p['vote_choices']} games")
+        if 'vote_veto' in p:
+            parts.append(f"None of the above {'on' if p['vote_veto'] else 'off'}")
+        if parts:
+            words.append(f" This lobby's playlist \"{clean(str(p.get('name') or p.get('file') or ''))}\" sets its own "
+                         f"vote ({', '.join(parts)}): the playlist's own counts over the same rows here.")
+    return ''.join(words)
+
+
+def vote_note(cur: dict) -> str:
+    """A sentence for the settings note: when the vote's rows apply and who can't vote, or why they aren't offered."""
+    if 'can_vote' not in cur:
+        return ''
+    if not cur.get('can_vote'):
+        ver = clean(str(cur.get('game_version') or ''))
+        return (f" This server's game version ({ver}) can't change the end-of-game vote: update the game (F9) to "
+                "choose 2 to 7 games or no vote." if ver else
+                " Start this server once (F7) to see the end-of-game vote's settings.")
+    return (" The vote's settings change from the next vote. " + OLDER_GAMES
+            + playlist_vote_text(cur.get('playlist_vote')))
+
+
+def vote_changes(cur: dict, got: dict) -> list:
+    """The `oni settings` arguments for the vote's rows, only for a row whose choice changed."""
+    out = []
+    if 'vote_choices' in got and got['vote_choices'] != str(cur.get('vote_choices', 3)):
+        out.append(f"vote_choices={got['vote_choices']}")
+    if 'vote_veto' in got and (got['vote_veto'] == 'on') != bool(cur.get('vote_veto', True)):
+        out.append(f"vote_veto={got['vote_veto']}")
+    return out
+
+
+def vote_warning(cur: dict, got: dict) -> str:
+    """What to say before saving a vote that players on older games can't use ('' when everyone can vote on it)."""
+    if not vote_changes(cur, got):
+        return ''
+    games = int(got.get('vote_choices', cur.get('vote_choices', 3)))
+    veto = got.get('vote_veto', 'on' if cur.get('vote_veto', True) else 'off') == 'on'
+    if games == 0 or (games == 3 and veto):
+        return ''
+    shape = f'{games} games' + ('' if veto else ' without None of the above')
+    return (f"Players whose game is 0.10.12 or older can't vote on {shape}: they see no vote and read its games in "
+            "the chat. Players on 0.10.13 or newer vote as usual.\n\nOnly 3 games with None of the above works for "
+            "every player.")
 
 
 # The F1 help's page on F7 (customer consoles only)
@@ -338,7 +416,7 @@ class TenantApp(OniApp):
     @work(exclusive=True, group='dialog')
     async def action_settings_menu(self) -> None:
         what = await self.push_screen_wait(Pick('SETTINGS & MODS', [
-            ('Lobby settings: name, player limit, map, game type, server list, Stats & EXP', 'settings'),
+            ('Lobby settings: name, player limit, map, game type, server list, Stats & EXP, the vote', 'settings'),
             ('Playlist: the games a lobby plays (sprint, how often each comes up, add or remove)', 'playlist'),
             ('Bots: a DJ that plays music in a lobby\'s voice chat', 'bots'),
             ('Install a Workshop mod (Steam link)', 'workshop'),
@@ -379,8 +457,7 @@ class TenantApp(OniApp):
                   ('min_players', 'Players needed to start a game', show(cur.get('min_players'))),
                   ('map', 'Map it starts on', show(cur.get('map'))),
                   ('game', 'Game type it starts on', show(cur.get('game')))]
-        toggles = toggle_fields(cur)
-        fields += toggles
+        fields += toggle_fields(cur) + vote_fields(cur)
         if cur.get('running') and not cur.get('live'):
             fields.append(('restart', 'Apply', [('Restart it now if nobody is playing', 'yes'),
                                                ('Save only: applies at the next restart', 'no')]))
@@ -389,14 +466,19 @@ class TenantApp(OniApp):
         if cur.get('live'):  # Reclaimer 0.9.18+: the server applies a saved change by itself, players stay on
             note += (' Saving applies it straight away: players stay on. A new name or starting map makes the '
                      'lobby restart by itself once nobody is playing.')
-        note += toggle_note(cur)
+        note += toggle_note(cur) + vote_note(cur)
         got = await self.push_screen_wait(Form(f'SETTINGS · {lobby}', fields, verb='SAVE', note=note))
         if not got:
             return
-        changes = [f'{k}={got[k]}' for k, *_ in fields
-                   if k not in ('restart', *TOGGLE_KEYS) and got.get(k, '') != show(cur.get(k)) and got.get(k, '') != '']
-        changes += toggle_changes(cur, got)
+        changes = [f'{k}={got[k]}' for k, *_ in fields if k not in ('restart', *TOGGLE_KEYS, *VOTE_KEYS)
+                   and got.get(k, '') != show(cur.get(k)) and got.get(k, '') != '']
+        changes += toggle_changes(cur, got) + vote_changes(cur, got)
         if not changes:
+            self.notify('Nothing changed.', title=f'Settings · {lobby}', timeout=5)
+            return
+        warning = vote_warning(cur, got)
+        if warning and not await self.push_screen_wait(Confirm("OLDER GAMES CAN'T VOTE ON THIS", warning,
+                                                               verb='SAVE ANYWAY', danger=False)):
             self.notify('Nothing changed.', title=f'Settings · {lobby}', timeout=5)
             return
         flags = ['--restart'] if got.get('restart') == 'yes' else []
