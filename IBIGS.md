@@ -1,5 +1,38 @@
 # IBIGS Reclaimer terminal
 
+## The end-of-game vote's size (next release)
+
+**F12 → Lobby settings.** A hosting customer asked for more games on the end-of-game vote. Project Reclaimer 0.10.13
+lets a server choose how many games each vote offers (`vote_choices`: 0 for no vote, or 2 to 7; 3 by default) and
+whether it offers None of the above (`vote_veto`, on by default), live from the next vote. Customers now choose both
+per lobby, from the console or the `oni` command line.
+
+- **The screen.** The lobby's SETTINGS screen has two more rows: **Games on the end-of-game vote** (*3 games (the
+  default)*, 2, 4, 5, 6, *7 games (the most)*, or *No vote: the next game is picked at random, by weight*) and **None
+  of the above on the vote** (*On: players can turn down all the games (the default)* / *Off: the vote always picks
+  one of its games*). Only a row whose choice changed is sent. The note says the rows apply from the next vote, that
+  players whose game is 0.10.12 or older can vote only on 3 games with None of the above (on any other vote they see
+  no vote and read the games in the chat), and names a playlist that sets its own vote, whose own counts over the
+  rows. Saving any vote other than 3 games with None of the above asks first: *OLDER GAMES CAN'T VOTE ON THIS* (SAVE
+  ANYWAY / ABORT, ABORT focused); no vote at all asks nothing. The F12 getting-started checklist and the F1 help (F12
+  › PLAYLIST › The vote) point to it.
+- **The helper** (`oni settings LOBBY vote_choices=N vote_veto=on|off`, `default` for either) works like the server
+  list and Stats & EXP rows: the keys go into the lobby's own `[[server]]` block (which wins over `[defaults]` and the
+  environment) and come out again at the game's default (3 games, None of the above on) unless `[defaults]` names
+  them; a backup in `.oni-backup`, the file re-read and compared, the server's own reload answer read, and the file put
+  back on a refusal. Short form: `oni vote [LOBBY|all] [GAMES] [veto=on|off]` (`oni vote h3-01 5`, `oni vote all 4
+  veto=off`, `oni vote h3-01 default`); with no value it shows each lobby's vote. More than 7 games and 1 game are
+  refused in plain words (7 is the game's most on 0.10.13). `oni settings LOBBY --json` adds `vote_choices`,
+  `vote_veto`, `can_vote` and `playlist_vote` (each of the lobby's playlist files that sets its own: `file`, `name` and
+  the key or keys it names; read only); a change's answer adds `older_games_cant_vote`, and its sentence says who
+  can't vote. `oni doctor` names a lobby whose vote older games can't use, with the command that undoes it.
+- **Game versions.** Both keys exist from Project Reclaimer **0.10.13** (its release notes and docs/servers.md, "The
+  ballot's size"; 0.10.12's have neither). A 0.10.12 or older server refuses a settings file or playlist that names
+  either, so the helper reads the lobby's container version first and refuses politely on an older one (or when it
+  can't tell). The console shows the rows only when the helper says the server can take them, and says why otherwise
+  (update the game with F9, or start the lobby once). The playlist editor's checks read a playlist's own
+  `vote_choices` / `vote_veto` from 0.10.13 (0 or 2-7; true or false) and name them as unknown to an older server.
+
 ## Bots: a DJ for a lobby's voice chat (0.9.0+ibigs.38)
 
 **F12 → Bots.** A paying host asked how to "connect a DJ bot". Project Reclaimer 0.10 ships `reclaimer-bot`, which
@@ -151,7 +184,8 @@ playlist ...`. A lobby that plays one map (or several playlists by lobby size) i
 | world: sprint, sprint_speed_percent, sprint_stamina_seconds, player_scale_percent, exposure, atmospheric_fog, shortcuts_off, physics | every game | off/unlimited/stamina; 110-200 whole; 1-30; 25-300; 0.1-4; bool; bool; halo3/reach | 0.10.0 |
 | world: riders_carried, vehicle_models | every game | | 0.10.11 |
 | vote_seconds | the playlist | 5-120, or seconds by lobby size | 0.10.0 |
-| vote_choices, vote_veto, a playlist-wide world, sprint true/false | | | not in a released version: never written |
+| vote_choices, vote_veto | the playlist (its own counts over the lobby's) | 0 or 2-7; true/false: checked, never written here (the lobby's own: F12 → Lobby settings) | 0.10.13 |
+| a playlist-wide world, sprint true/false | | | not in a released version: never written |
 
 "Stock" = one of Halo 3's 27 maps (title, file name or ID, or a `workshop:` base map) with a built-in game type
 (`Team Slayer` too); anything else may be a saved map or game type, which 0.10.12 reads with a narrower reader that
