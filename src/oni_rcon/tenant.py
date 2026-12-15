@@ -300,9 +300,9 @@ def vote_note(cur: dict) -> str:
 def vote_changes(cur: dict, got: dict) -> list:
     """The `oni settings` arguments for the vote's rows, only for a row whose choice changed."""
     out = []
-    if 'vote_choices' in got and got['vote_choices'] != str(cur.get('vote_choices', 3)):
+    if got.get('vote_choices') and got['vote_choices'] != str(cur.get('vote_choices', 3)):
         out.append(f"vote_choices={got['vote_choices']}")
-    if 'vote_veto' in got and (got['vote_veto'] == 'on') != bool(cur.get('vote_veto', True)):
+    if got.get('vote_veto') and (got['vote_veto'] == 'on') != bool(cur.get('vote_veto', True)):
         out.append(f"vote_veto={got['vote_veto']}")
     return out
 
@@ -311,8 +311,8 @@ def vote_warning(cur: dict, got: dict) -> str:
     """What to say before saving a vote that players on older games can't use ('' when everyone can vote on it)."""
     if not vote_changes(cur, got):
         return ''
-    games = int(got.get('vote_choices', cur.get('vote_choices', 3)))
-    veto = got.get('vote_veto', 'on' if cur.get('vote_veto', True) else 'off') == 'on'
+    games = int(got.get('vote_choices') or cur.get('vote_choices', 3))
+    veto = (got.get('vote_veto') or ('on' if cur.get('vote_veto', True) else 'off')) == 'on'
     if games == 0 or (games == 3 and veto):
         return ''
     shape = f'{games} games' + ('' if veto else ' without None of the above')
