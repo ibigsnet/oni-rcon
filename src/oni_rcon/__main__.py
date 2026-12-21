@@ -14,6 +14,7 @@ from .forge import ForgeSetup, Secret, cache_root, load_key
 from .health import HealthSetup
 from .plugins import PluginSetup, discover, enabled
 from .prefs import Prefs
+from .wizard import tenant as managed_mode
 
 DEMO_HINT = ("Three pretend servers to look around, and a pretend ReclaimerForge on F6. Click a player, try the "
              "buttons, and press ? for a guide. When you're ready, + ADD SERVER (left) connects your own.")
@@ -91,7 +92,7 @@ def main() -> None:
             forge, health, plugins = forge_setup(path), health_setup(path), plugin_setup(path)
 
         from .app import OniApp
-        if os.environ.get('IBIGS_ONI_TENANT') == '1':
+        if managed_mode():
             from .tenant import TenantApp
             app_class = TenantApp
         else:
@@ -102,6 +103,13 @@ def main() -> None:
         result = app_class(servers, by=a.by or cfg_by or login(), updater=updater, hint=hint, forge=forge, prefs=prefs,
                            intro="off" if a.no_intro else a.intro or prefs.intro_mode(), health=health,
                            plugins=plugins, reclaimer=None if demo else update.reclaimer_latest).run()
+        if result == "restart-oni":     # a customer's console, updated while it was open
+            from . import restart
+            try:
+                restart.again()
+            except OSError:
+                print("Could not restart the console. Check ONI_WRAPPER and reopen the terminal.", file=sys.stderr)
+                raise SystemExit(1) from None
         if result != "setup":
             return
         setup, updater = True, None  # + ADD SERVER: back to the setup screen, then round again; updates checked once
@@ -110,7 +118,7 @@ def main() -> None:
 def forge_setup(path: Path | None) -> ForgeSetup:
     """Your own ReclaimerForge key, and where Forge things are kept. No key: the console runs as ever, without it."""
     # Generated tenant inventory is replaced each launch; keys/preferences belong in a persistent per-user file.
-    if os.environ.get('IBIGS_ONI_TENANT') == '1' and os.environ.get('ONI_RCON_FORGE_CONFIG'):
+    if managed_mode() and os.environ.get('ONI_RCON_FORGE_CONFIG'):
         path = Path(os.environ['ONI_RCON_FORGE_CONFIG'])
     settings = forge_settings(path)
     found = load_key(settings)

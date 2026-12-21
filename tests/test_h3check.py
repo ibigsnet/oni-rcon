@@ -87,7 +87,7 @@ def test_vet_refuses_held_releases_and_reports_bad_files(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "held", lambda lid, vid: None)
     install.vet(files, [good], "lid-1", "vid-1")                    # fine: nothing raised, nothing reported
     assert sent == []
-    with pytest.raises(install.InstallError, match="IBIGS has been told"):
+    with pytest.raises(install.InstallError, match="Nothing was installed"):
         install.vet([install.File("Maps/Forge/rf-bad.json", "u", 1, "b" * 64)], [bad], "lid-1", "vid-1")
     assert sent and sent[0][:3] == ("lid-1", "vid-1", "Maps/Forge/rf-bad.json")
     monkeypatch.setattr(install, "held", lambda lid, vid: "evil.json: really a Windows program")

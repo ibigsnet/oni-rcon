@@ -107,12 +107,12 @@ def run_settings(tmp_path, monkeypatch, settings, choose, confirm=None):
             await pilot.press("f12")
             for _ in range(120):
                 await pilot.pause(0.05)
-                if isinstance(app.screen, Pick):
+                if isinstance(app.screen, Pick) and app.screen.is_mounted:
                     break
             app.screen.dismiss("settings")
             for _ in range(120):
                 await pilot.pause(0.05)
-                if isinstance(app.screen, Form):
+                if isinstance(app.screen, Form) and app.screen.is_mounted and app.screen.query("#field-max_players"):
                     break
             # a Select takes its first value when it mounts: until then SAVE would read it as blank (a slow CI
             # runner showed it), so wait for every row to have one
@@ -127,7 +127,7 @@ def run_settings(tmp_path, monkeypatch, settings, choose, confirm=None):
             app.screen.submit()
             for _ in range(40):
                 await pilot.pause(0.05)
-                if isinstance(app.screen, Confirm):
+                if isinstance(app.screen, Confirm) and app.screen.is_mounted:
                     seen["warning"] = app.screen.b
                     app.screen.dismiss(bool(confirm))
                     break

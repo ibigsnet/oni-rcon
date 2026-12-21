@@ -996,10 +996,12 @@ def test_the_browser_installs_from_the_catalog_then_loads_it(fake, tmp_path):
             app.query_one("#op-load").press()
             assert await until(pilot, lambda: isinstance(app.screen, Browser))
             tree = app.screen.query_one("#browse-tree")
+            assert await until(pilot, lambda: any(n.data == "catalog" for n in tree.root.children))
             more = next(n for n in tree.root.children if n.data == "catalog")
             more.expand()
             assert await until(pilot, lambda: any(n.data == "catalog" and n.children and
                                                   hasattr(n.children[0].data, "group") for n in tree.root.children))
+            assert await until(pilot, lambda: any(n.data == "catalog" for n in tree.root.children))
             more = next(n for n in tree.root.children if n.data == "catalog")
             pick_ = more.children[0].data
             assert pick_.group == "catalog" and pick_.kind == "map"

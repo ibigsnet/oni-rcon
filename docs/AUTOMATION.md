@@ -168,17 +168,8 @@ You need the *Manage Webhooks* permission in that Discord server. Anyone with th
 it private. `oni` only ever shows the start of it. To revoke it, delete the webhook in Discord. Rules can't ping
 @everyone or roles, whatever the message says.
 
-## Where it all lives
+## Automation storage
 
-Everything is in `/srv/ibigs/automation/`: `rules.json`, `roles.json`, `discord.json` and the run history. It's
-readable by your server's admin group. Rules run in the same background service as SCHEDULES (`ibigs-oni-jobs`).
-From a shell, `oni roles apply --check` shows which servers are waiting for a role or votes change.
-
-## On the IBIGS fleet (operators)
-
-The IBIGS fleet console has the same rules under **F12**, in **FLEET AUTOMATION**:
-- **SWITCH**: rules run only while it's ON, and it starts OFF.
-- **RULES**, **ROLES** (VIP protection and roles for rules) and **DISCORD**.
-
-Every node runs the rules on its own lobbies. Lifecycle stays with the controller, so "start a stopped server" is
-refused there.
+Set `ONI_JOBS_DIR` to the private directory the scheduler and console share.
+It holds rules, roles, notification settings and run history. Limit access to the operators who need it.
+If your helper supports it, `oni roles apply --check` shows pending changes without restarting the server.

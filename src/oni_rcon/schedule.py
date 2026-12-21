@@ -1,6 +1,4 @@
-"""What the scheduled jobs and the rules share, with no dependencies beyond the standard library: cron, native match
-boundaries and atomic JSON files. The IBIGS fleet's node agents run the rules engine (rules.py) with this module and
-safety.py copied in unchanged (reclaimer_control/oni_rules/)."""
+"""Schedule matching, round boundaries and atomic JSON storage."""
 from __future__ import annotations
 
 import contextlib
@@ -11,7 +9,8 @@ import tempfile
 from pathlib import Path
 
 PHASES = {'no_game', 'loading', 'starting', 'playing', 'round_over', 'between_rounds', 'finished'}
-ROOT = Path(os.environ.get('IBIGS_JOBS_DIR', '/srv/ibigs/automation'))
+ROOT = Path(os.environ.get("ONI_JOBS_DIR") or os.environ.get("IBIGS_JOBS_DIR")
+            or Path.home() / ".local" / "state" / "oni-rcon" / "automation")
 
 
 def cron_fields(expression):

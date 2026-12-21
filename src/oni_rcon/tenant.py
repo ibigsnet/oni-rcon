@@ -17,9 +17,7 @@ from .bots_ui import BOTS_GUIDE
 from .lobby_playlist_ui import PLAYLIST_GUIDE
 from .safety import clean
 
-# IBIGS 2026-10-09: F7 = start / stop / restart this VM's lobbies. The work is done by the `oni` wrapper
-# (IBIGS_ONI_POWER, `oni status --json` / `oni stop h3-01 --yes --force`): `docker compose stop` with the stack's own
-# SIGINT + grace period, `docker compose up -d` to start. The console only shows, asks and confirms.
+# The local helper implements lifecycle actions. The console confirms each request.
 POWER_TIMEOUT = 900
 
 
@@ -184,7 +182,7 @@ def checklist_text(items: list, share: list | None = None) -> tuple[str, bool]:
     lines += ['Change your games (sprint, how often each comes up, add or remove maps): F12 → Playlist']
     lines += ['Add a DJ bot that plays music in a lobby\'s voice chat: F12 → Bots']
     lines += ['More or fewer games on the end-of-game vote: F12 → Lobby settings']
-    lines += ['', 'Step-by-step guide: https://ibigs.us/halo-3/guide   ·   F12 opens this again']
+    lines += ['', 'F12 opens this checklist again. See the operator guide in IBIGS.md for optional controls.']
     return '\n'.join(lines), nxt is None
 
 
@@ -365,6 +363,37 @@ class TenantApp(OniApp):
                     title='IBIGS', timeout=10)
         self.run_worker(self.first_run_checklist(), exclusive=False, group='checklist')
 
+    def on_mount(self) -> None:
+        super().on_mount()
+        self.restart_asked = ''
+        self.set_interval(20, self.notice_update)
+
+    def notice_update(self) -> None:
+        """An update that arrived while this window was open (F9, another window, the nightly run): asked about once,
+        and only while nothing else is open on the screen."""
+        from .restart import newer_installed
+        new = newer_installed()
+        if new and new != self.restart_asked and len(self.screen_stack) == 1:
+            self.restart_asked = new
+            self.run_worker(self.offer_restart(), group='dialog', exclusive=False)
+
+    async def offer_restart(self, asked: bool = False) -> bool:
+        """This window still runs the old version: say so, and start it again on the new one if they want."""
+        from .restart import RESULT, newer_installed
+        new = newer_installed()
+        if not new:
+            return False
+        self.restart_asked = new
+        if await self.push_screen_wait(Confirm(
+                'ONI IS UPDATED: RESTART THIS WINDOW', f'Version {clean(new)} is installed, but this window is still the old '
+                'version, so new features are missing from it.\n\nRestarting takes a few seconds. Your lobbies keep running and '
+                'players notice nothing.', verb='RESTART', danger=False)):
+            self.exit(RESULT)
+            return True
+        self.notify('This window stays on the old version until you close it (Ctrl+Q) and open it again.', title='Update',
+                    severity='warning', timeout=12)
+        return False
+
     def offline_hint(self, st) -> str:
         return (f"{st.label} isn't running or isn't answering yet, so these buttons are off. "
                 "Start it with F7 (or wait a minute if you just did); the buttons wake up once it's running.")
@@ -415,10 +444,14 @@ class TenantApp(OniApp):
 
     @work(exclusive=True, group='dialog')
     async def action_settings_menu(self) -> None:
+        from .restart import newer_installed     # an old window: what they look for may only be in the new version
+        new = newer_installed()
+        if new and new != self.restart_asked and await self.offer_restart():
+            return
         what = await self.push_screen_wait(Pick('SETTINGS & MODS', [
             ('Lobby settings: name, player limit, map, game type, server list, Stats & EXP, the vote', 'settings'),
             ('Playlist: the games a lobby plays (sprint, how often each comes up, add or remove)', 'playlist'),
-            ('Bots: a DJ that plays music in a lobby\'s voice chat', 'bots'),
+            ('Bots: song requests (!dj), and a DJ that plays your music in voice chat', 'bots'),
             ('Install a Workshop mod (Steam link)', 'workshop'),
             ('Installed Workshop mods', 'mods'),
             ('Getting-started checklist', 'checklist')]))
@@ -616,6 +649,74 @@ class TenantApp(OniApp):
             return None
         return music_args(choice, loop == 'loop')
 
+    async def song_requests(self, dj: dict) -> tuple[str | None, str]:
+        """F12 > Bots > SONG REQUESTS: on for every lobby that can have it, or off everywhere, after one question.
+        (the helper's sentence, '') or (None, why not)."""
+        from .bots_ui import REQUESTS_WHAT, RIGHTS
+        if dj.get('on'):
+            on = [clean(r['lobby']) for r in dj.get('lobbies') or [] if r.get('on')]
+            if not await self.push_screen_wait(Confirm(
+                    'TURN OFF SONG REQUESTS', f"The DJ leaves {', '.join(on)} and !dj stops working there. The lobby's "
+                    "settings go back to how they were.", verb='TURN OFF')):
+                return None, ''
+            args = ['off']
+        else:
+            can = [r for r in dj.get('lobbies') or [] if r.get('can')]
+            if not can:
+                why = next((clean(str(r.get('why') or '')) for r in dj.get('lobbies') or [] if r.get('why')), '')
+                return None, why or 'There is no lobby to turn it on for yet.'
+            names = ', '.join(clean(r['lobby']) for r in can)
+            if not await self.push_screen_wait(Confirm(
+                    'TURN ON SONG REQUESTS', f"{REQUESTS_WHAT}\n\nLobbies: {names}. Players stay on.\n\n{RIGHTS}",
+                    verb='TURN ON', danger=False)):
+                return None, ''
+            args = ['on', *[r['lobby'] for r in can]]
+        return await self.dj_run(*args)
+
+    async def song_kicks(self, dj: dict) -> tuple[str | None, str]:
+        """F12 > Bots > AUTO-KICK: may the DJ kick players by itself over song votes? Off unless the host says so."""
+        what = clean(str(dj.get('kicks_what') or ''))
+        if dj.get('kicks'):
+            ask = Confirm('TURN OFF AUTO-KICK', what + '\n\nOff: nobody is kicked over songs. The music keeps playing.',
+                          verb='TURN OFF', danger=False)
+        else:
+            ask = Confirm('TURN ON AUTO-KICK', what + '\n\nA kicked player has to wait before rejoining, as after any '
+                          'kick on your server.', verb='TURN ON')
+        if not await self.push_screen_wait(ask):
+            return None, ''
+        return await self.dj_run('kicks', 'off' if dj.get('kicks') else 'on')
+
+    async def dj_run(self, *args: str) -> tuple[str | None, str]:
+        """One `oni dj ...`: (its sentence, '') or (None, why not)."""
+        self.notify('Working on it…', title='Song requests', timeout=6)
+        rc, out = await self.tool_run('dj', *args, '--json', timeout=300)
+        r = None
+        for ln in reversed(out.strip().splitlines()):
+            try:
+                r = json.loads(ln)
+                break
+            except ValueError:
+                continue
+        if not isinstance(r, dict):
+            return None, clean_block(out) or 'The oni helper did not answer.'
+        text = clean(str(r.get('text', '')))
+        text = text[:1].upper() + text[1:]
+        return (text, '') if rc == 0 else (None, text)
+
+    async def read_song_requests(self) -> dict | None:
+        """`oni dj status --json`, or None on a server whose helper doesn't have it."""
+        rc, out = await self.tool_run('dj', 'status', '--json', timeout=60)
+        if rc == 2:
+            return None
+        for ln in reversed(out.strip().splitlines()):
+            try:
+                x = json.loads(ln)
+            except ValueError:
+                continue
+            if rc == 0 and isinstance(x, dict) and isinstance(x.get('lobbies'), list) and 'how' in x:
+                return x
+        return {'error': clean_block(out)[:160] or 'the oni helper did not answer'}
+
     async def lobby_bots(self) -> None:
         """F12 > Bots: every bot with its state; round and round until it's closed. Every change is the helper's
         (`oni bot add|play|stop|next|music|off|on|remove LOBBY NAME --json`); the screen reopens with its sentence."""
@@ -636,14 +737,33 @@ class TenantApp(OniApp):
                 await self.push_screen_wait(Notice('BOTS', clean_block(out) or 'The oni helper could not list the bots.',
                                                    warn=True))
                 return
-            screen = BotsScreen(st, cursor, message)
+            dj = await self.read_song_requests()
+            screen = BotsScreen(st, cursor, message, dj)
             got = await self.push_screen_wait(screen)
             if not got:
                 return
             what, b = got
             cursor, message = screen.cursor, ''
             args = None
+            if what in ('requests', 'autokick'):
+                done, why = await (self.song_kicks if what == 'autokick' else self.song_requests)(dj or {})
+                message = done or ''
+                if why:
+                    await self.push_screen_wait(Notice('SONG REQUESTS: NOT DONE', why, warn=True))
+                continue
             if what == 'add':
+                if dj and not dj.get('error') and not dj.get('on'):
+                    who = await self.push_screen_wait(Pick('WHO PICKS THE MUSIC?', [
+                        (Text.assemble(('Your players do: song requests', WHITE), ('   they type !dj and a song name or '
+                                                                                'YouTube link', DIM)), 'players'),
+                        (Text.assemble(('You do: your own .wav songs', WHITE), ('   from the Music folder', DIM)), 'host')]))
+                    if who != 'host':
+                        if who == 'players':
+                            done, why = await self.song_requests(dj)
+                            message = done or ''
+                            if why:
+                                await self.push_screen_wait(Notice('SONG REQUESTS: NOT DONE', why, warn=True))
+                        continue
                 lobs = st.get('lobbies') or []
                 if not lobs:
                     await self.push_screen_wait(Notice('ADD DJ BOT', 'Could not read your lobbies.', warn=True))
@@ -784,7 +904,7 @@ class TenantApp(OniApp):
         self.action_power()
 
     def playlist_tool(self) -> str:
-        return os.environ.get('IBIGS_ONI_POWER', '')  # the oni wrapper: `oni playlist ...` as well as start/stop
+        return os.environ.get('ONI_POWER_HELPER') or os.environ.get('IBIGS_ONI_POWER', '')  # the oni wrapper: `oni playlist ...` as well as start/stop
 
     async def power_run(self, *args):
         if not self.playlist_tool():

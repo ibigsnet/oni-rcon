@@ -106,7 +106,7 @@ password over SSH, tests the remote console through a tunnel, and adds only the 
 port = 49176
 name = "Slayer"
 ssh = "admin@game-box"
-content_dir = "/home/admin/reclaimer/server/content"
+content_dir = "/example/reclaimer/server/content"
 password_command = ["ssh", "-o", "BatchMode=yes", "admin@game-box", "docker inspect ... || sed -n ... dedicated.toml"]
 ```
 
