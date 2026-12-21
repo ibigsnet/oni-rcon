@@ -3,6 +3,7 @@ import asyncio
 import json
 import stat
 
+import pytest
 from textual.widgets import Button, Input
 
 from oni_rcon.app import Confirm, Form, Pick
@@ -35,6 +36,9 @@ def fake_tool(tmp_path, state=STATE):
                     f"  'bot list') cat {tmp_path / 'state.json'} ;;\n"
                     "  bot*) echo '{\"lobby\": \"h3-01\", \"name\": \"DJ\", \"state\": \"added\", \"text\": \"DJ joined "
                     "h3-01 and plays Intro.wav. Use music you have the right to play.\"}' ;;\n"
+                    f"  'dj status') cat {tmp_path / 'dj.json'} 2>/dev/null || exit 2 ;;\n"
+                    "  dj*) echo '{\"state\": \"on\", \"text\": \"song requests are on for h3-01.\", \"lobbies\": "
+                    "[\"h3-01\"]}' ;;\n"
                     "  *) echo '[]' ;;\n"
                     "esac\n")
     tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
@@ -50,20 +54,134 @@ async def wait_for(pilot, cond, n=100):
     return False
 
 
-def run(tmp_path, monkeypatch, steps, state=STATE):
+def run(tmp_path, monkeypatch, steps, state=STATE, size=(80, 32)):
     tool, log = fake_tool(tmp_path, state)
     monkeypatch.setenv("IBIGS_ONI_POWER", str(tool))
 
     async def go():
         ports, keep = await serve_fakes(tick=False)
         app = TenantApp([Server(port=p, password="demo") for p in ports], by="pytest", intro=False)
-        async with app.run_test(size=(80, 32)) as pilot:
+        async with app.run_test(size=size) as pilot:
             await pilot.pause(0.2)
             app.run_worker(app.lobby_bots())
             assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen))
+            assert await wait_for(pilot, lambda: bool(str(app.screen.query_one("#bt-note").render())))
+            await pilot.pause()
             await steps(app, pilot)
     asyncio.run(go())
-    return [c for c in log.read_text().splitlines() if c.startswith("bot ")]
+    return [c for c in log.read_text().splitlines() if c.startswith(("bot ", "dj on", "dj off", "dj kicks"))]
+
+
+DJ = {"on": False, "state": "off", "text": "song requests are off", "how": "x", "note": "x", "lobbies": [
+    {"lobby": "h3-01", "name": "Arena", "running": True, "on": False, "can": True, "why": "", "state_text": "off"},
+    {"lobby": "h3-02", "name": "Old", "running": True, "on": False, "can": False,
+     "why": "song requests need game version 0.10.12 or newer; this lobby runs 0.10.10.", "state_text": "off"}]}
+
+
+def test_song_requests_turn_on_with_one_button_and_one_question(tmp_path, monkeypatch):
+    (tmp_path / "dj.json").write_text(json.dumps(DJ))
+
+    async def steps(app, pilot):
+        s = app.screen
+        assert str(s.query_one("#requests", Button).label) == "TURN ON SONG REQUESTS"
+        assert "SONG REQUESTS: off" in str(s.query_one("#bt-requests").render())
+        await pilot.press("r")
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
+        assert "!dj" in app.screen.b and "right to play" in app.screen.b and "h3-02" not in app.screen.b
+        app.screen.dismiss(True)
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen) and app.screen.message)
+        assert app.screen.message == "Song requests are on for h3-01."
+        await pilot.press("escape")
+    assert "dj on h3-01 --json" in run(tmp_path, monkeypatch, steps)
+
+
+def test_song_requests_that_are_on_say_so_and_turn_off_after_a_question(tmp_path, monkeypatch):
+    rows = [{**DJ["lobbies"][0], "on": True, "state_text": "playing"}, DJ["lobbies"][1]]
+    (tmp_path / "dj.json").write_text(json.dumps({**DJ, "on": True, "state": "ready", "lobbies": rows}))
+
+    async def steps(app, pilot):
+        assert str(app.screen.query_one("#requests", Button).label) == "TURN OFF SONG REQUESTS"
+        line = str(app.screen.query_one("#bt-requests").render())
+        assert "on." in line and "h3-01: playing" in line and "h3-02" not in line
+        await pilot.press("r")
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
+        app.screen.dismiss(False)
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen))
+        await pilot.press("r")
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
+        app.screen.dismiss(True)
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen) and app.screen.message)
+        await pilot.press("escape")
+    assert [c for c in run(tmp_path, monkeypatch, steps) if c.startswith("dj o")] == ["dj off --json"]
+
+
+def on_with(kicks):
+    return {**DJ, "on": True, "state": "ready", "kicks": kicks, "kicks_what": "Auto-kick is the DJ removing players. Staff "
+            "are never kicked.", "lobbies": [{**DJ["lobbies"][0], "on": True, "state_text": "playing"}]}
+
+
+@pytest.mark.parametrize("size", [(80, 24), (80, 32)])
+@pytest.mark.parametrize("kicks,label,verb", [(False, "AUTO-KICK: OFF", "on"), (True, "AUTO-KICK: ON", "off")])
+def test_auto_kick_is_the_hosts_choice_after_one_question(tmp_path, monkeypatch, kicks, label, verb, size):
+    """16 Dec 2026: a host had to let a player back in whom the DJ had kicked; now it kicks only where the host says so."""
+    (tmp_path / "dj.json").write_text(json.dumps(on_with(kicks)))
+
+    async def steps(app, pilot):
+        assert str(app.screen.query_one("#autokick", Button).label) == label
+        assert f"auto-kick: {'on' if kicks else 'off'}" in str(app.screen.query_one("#bt-requests").render())
+        for b in app.screen.query(Button):                      # an 80x24 window still shows every button whole
+            assert b.region.bottom <= size[1], b.id
+            assert b.region.width >= len(str(b.label)) and b.region.right <= 80 and b.region.height == 1, b.id
+        await pilot.press("k")
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
+        assert "Staff are never kicked" in app.screen.b
+        app.screen.dismiss(False)
+        # Cancel reloads the bot list asynchronously. Wait for the new controls to be mounted.
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen) and app.screen.is_mounted
+                              and bool(app.screen.query("#autokick")) and app.screen.query_one("#autokick").is_mounted)
+        await pilot.pause()
+        await pilot.press("k")
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
+        app.screen.dismiss(True)
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen) and app.screen.message)
+        await pilot.press("escape")
+    assert [c for c in run(tmp_path, monkeypatch, steps, size=size) if c.startswith("dj kicks")] == [f"dj kicks {verb} --json"]
+
+
+@pytest.mark.parametrize("dj", [DJ, {**DJ, "kicks": False}, {k: v for k, v in on_with(False).items() if k != "kicks"}])
+def test_no_auto_kick_button_while_requests_are_off_or_the_helper_is_older(tmp_path, monkeypatch, dj):
+    (tmp_path / "dj.json").write_text(json.dumps(dj))
+
+    async def steps(app, pilot):
+        assert not app.screen.query("#autokick")
+        await pilot.press("k")
+        await pilot.pause(0.2)
+        assert isinstance(app.screen, BotsScreen)
+        await pilot.press("escape")
+    run(tmp_path, monkeypatch, steps)
+
+
+def test_no_lobby_new_enough_says_why_and_turns_nothing_on(tmp_path, monkeypatch):
+    (tmp_path / "dj.json").write_text(json.dumps({**DJ, "lobbies": [DJ["lobbies"][1]]}))
+
+    async def steps(app, pilot):
+        await pilot.press("r")
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Notice))
+        assert "0.10.12 or newer" in app.screen.body
+        app.screen.dismiss(None)
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen))
+        await pilot.press("escape")
+    assert not [c for c in run(tmp_path, monkeypatch, steps) if c.startswith("dj o")]
+
+
+def test_an_older_helper_shows_the_screen_as_before(tmp_path, monkeypatch):
+    async def steps(app, pilot):
+        assert not app.screen.query("#requests") and not app.screen.query("#bt-requests")
+        await pilot.press("r")
+        await pilot.pause(0.3)
+        assert isinstance(app.screen, BotsScreen)
+        await pilot.press("escape")
+    run(tmp_path, monkeypatch, steps)
 
 
 def test_the_screen_lists_each_bot_with_its_state_and_its_buttons(tmp_path, monkeypatch):

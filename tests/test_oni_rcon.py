@@ -422,6 +422,7 @@ def test_markup_in_a_name_is_just_a_name():
         async with app.run_test(size=(160, 48)) as pilot:
             await settle(app, pilot, "players")
             t = app.query_one("#players")
+            assert await until(pilot, lambda: any(app.row_players.get(k, {}).get("name") == "[/]" for k in t.ids))
             t.move_cursor(row=next(i for i, k in enumerate(t.ids) if app.row_players[k]["name"] == "[/]"))
             t.focus()
             await pilot.press("k")  # this crashed the console: the name was read as markup in the dialog title

@@ -89,13 +89,13 @@ def plan(manifest: dict) -> list[File]:
     return out
 
 
-HOLDS_URL = os.environ.get("ONI_FORGE_HOLDS_URL", "https://prstatus.ibigs.us/forge-holds.json")
-REPORT_URL = os.environ.get("ONI_FORGE_REPORT_URL", "https://prstatus.ibigs.us/forge-report")
+HOLDS_URL = os.environ.get("ONI_FORGE_HOLDS_URL", "")
+REPORT_URL = os.environ.get("ONI_FORGE_REPORT_URL", "")
 _holds: tuple[float, set] = (0.0, set())
 
 
 def held(listing_id: str, version_id: str) -> str | None:
-    """Why IBIGS holds this ReclaimerForge release for review, or None. Read at most every 5 minutes; when the
+    """Why the configured reviewer holds this ReclaimerForge release for review, or None. Read at most every 5 minutes; when the
     list can't be read the install still goes ahead (every file is checked here anyway)."""
     global _holds
     import json
@@ -118,7 +118,7 @@ def held(listing_id: str, version_id: str) -> str | None:
 
 
 def report(listing_id: str, version_id: str, path: str, reason: str) -> None:
-    """Tell IBIGS a Forge file failed the check (it re-checks the release itself before holding it). Best effort."""
+    """Report a failed check only when the operator opted into a reporting service."""
     import json
     import threading
     import urllib.request
@@ -137,21 +137,17 @@ def report(listing_id: str, version_id: str, path: str, reason: str) -> None:
 
 
 def vet(files: list[File], local: list, listing_id: str = "", version_id: str = "") -> None:
-    """IBIGS 2026-10-17: before any file is written to the server, the release must not be held for review by
-    IBIGS, and every downloaded file must be strictly Halo 3 content (oni_rcon.h3check: Forge files are only map /
-    game type / playlist data in Reclaimer's own shapes). A failing file is reported to IBIGS, which re-checks the
-    release and holds it for every server (with a Discord alert) when it fails there too."""
+    """Check every file locally before installation, even without an optional review service."""
     from . import h3check
     why = held(listing_id, version_id)
     if why:
-        raise InstallError(f"IBIGS is holding this release for review ({why}). Nothing was installed.")
+        raise InstallError(f"The configured reviewer is holding this release ({why}). Nothing was installed.")
     for f, path in zip(files, local):
         try:
             h3check.check_path(path, f.path, "forge")
         except h3check.Rejected as e:
             report(listing_id, version_id, f.path, str(e))
-            raise InstallError(f"{f.path} didn't pass the Halo 3 file check ({e}). IBIGS has been told and will "
-                               "review this release. Nothing was installed.") from None
+            raise InstallError(f"{f.path} didn't pass the Halo 3 file check ({e}). Nothing was installed.") from None
 
 
 def size_words(n: int) -> str:

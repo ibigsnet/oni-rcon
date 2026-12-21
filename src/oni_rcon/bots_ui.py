@@ -25,6 +25,33 @@ RIGHTS = "Use music you have the right to play."
 HOW_TO_ADD_MUSIC = ("Songs are .wav files in the Music folder: drop them in the Upload folder (they move there by "
                     "themselves) or copy them into the Music folder over SFTP. A song can be up to 10 minutes "
                     "(100 MB).")
+REQUESTS_WHAT = ("Players type  !dj <song name or YouTube link>  in chat and a DJ joins your lobby and plays it in voice "
+                 "chat. It keeps a queue, players can vote a song off with !skip, and it leaves when the lobby is empty.")
+
+
+def requests_line(dj: dict | None) -> Text | None:
+    """Song requests in one line for the top of the screen; None when this server's helper is too old to have them."""
+    if not dj:
+        return None
+    if dj.get("error"):
+        return Text.assemble(("SONG REQUESTS: can't be checked right now. ", AMBER), (clean(str(dj["error"])), DIM))
+    rows = [r for r in dj.get("lobbies") or [] if r.get("on")]
+    if not rows:
+        return Text.assemble(("SONG REQUESTS: off. ", AMBER), ("Let players queue songs with !dj: press r.", WHITE))
+    t = Text.assemble(("SONG REQUESTS: on. ", GREEN))
+    for i, r in enumerate(rows):
+        t.append(("  ·  " if i else "") + clean(str(r.get("lobby", ""))) + ": ", WHITE)
+        t.append(clean(str(r.get("state_text", ""))), GREEN if r.get("state_text") == "playing" else CYAN)
+    if "kicks" in dj:
+        t.append("  ·  auto-kick: " + ("on" if dj["kicks"] else "off"), AMBER if dj["kicks"] else DIM)
+    return t
+
+
+def has_kicks(dj: dict | None) -> bool:
+    """Song requests are on and this server's helper lets the host say whether its DJ kicks by itself (ibigs.44)."""
+    return bool(dj and not dj.get("error") and dj.get("on") and "kicks" in dj)
+
+
 STATE_COLOR = {"playing": GREEN, "stopped": CYAN, "finished": CYAN, "joining": AMBER, "starting": AMBER,
                "unreachable": RED, "error": RED, "off": DIM}
 
@@ -66,32 +93,41 @@ def music_args(choice: str, loop: bool) -> list:
 
 
 class BotsScreen(Dialog):
-    """Every bot on this server with its state; dismisses with (action, bot row or None) or None."""
+    """Song requests (one click), and every bot on this server with its state; dismisses with (action, bot row or
+    None) or None."""
     BINDINGS = [Binding("escape", "dismiss(None)", show=False)]
     ACTIONS = ("add", "play", "stop", "next", "music", "power", "remove")
 
-    def __init__(self, state: dict, cursor: int = 0, message: str = ""):
+    def __init__(self, state: dict, cursor: int = 0, message: str = "", dj: dict | None = None):
         super().__init__()
-        self.st, self.cursor, self.message = state, cursor, message
+        self.st, self.cursor, self.message, self.dj = state, cursor, message, dj
         self.rows: list[int] = []
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog playlists bots"):
             yield Static(Text.assemble(("BOTS · ", ""), ("a DJ for your lobby's voice chat", CYAN)),
                          classes="dialog-title")
+            if self.dj:
+                yield Static(requests_line(self.dj), id="bt-requests")
             yield Input(placeholder="type to find a bot: lobby, name, song…", id="bt-filter", compact=True)
             yield DataTable(cursor_type="row", zebra_stripes=True, id="bt-bots")
             yield Static("", id="bt-note")
             with Horizontal(classes="dialog-buttons pl-buttons"):
+                if self.dj and not self.dj.get("error"):
+                    yield Button("TURN OFF SONG REQUESTS" if self.dj.get("on") else "TURN ON SONG REQUESTS",
+                                 id="requests", variant="success", compact=True)
+                if has_kicks(self.dj):
+                    yield Button("AUTO-KICK: ON" if self.dj["kicks"] else "AUTO-KICK: OFF", id="autokick", compact=True)
                 yield Button("ADD DJ BOT", id="add", variant="success", compact=True)
+                yield Button("CLOSE", id="no", compact=True)
+            with Horizontal(classes="dialog-buttons pl-buttons bt-row2"):      # two rows: one is too wide for 80 columns
                 yield Button("PLAY", id="play", variant="primary", compact=True)
                 yield Button("STOP", id="stop", compact=True)
                 yield Button("NEXT SONG", id="next", compact=True)
                 yield Button("CHANGE MUSIC", id="music", compact=True)
                 yield Button("TURN OFF", id="power", compact=True)
                 yield Button("REMOVE", id="remove", variant="error", compact=True)
-                yield Button("CLOSE", id="no", compact=True)
-            yield self.keys("a add · p play · s stop · n next song · m music · o off/on · Del remove · Esc close")
+            yield self.keys(("r song requests · " if self.dj and not self.dj.get("error") else "") + ("k auto-kick · " if has_kicks(self.dj) else "") + "a add · p play · s stop · n next song · m music · o off/on · Del remove · Esc close")
 
     def on_mount(self) -> None:
         t = self.query_one("#bt-bots", DataTable)
@@ -102,15 +138,24 @@ class BotsScreen(Dialog):
         if self.message:
             bad = self.message.startswith("!")
             lines.append(Text(clean(self.message.lstrip("!")), RED if bad else GREEN))
-        if not self.st.get("bots"):
+        requests = bool(self.dj and not self.dj.get("error"))
+        if not self.st.get("bots") and requests:
+            if not self.dj.get("on"):
+                lines.append(Text("No bots yet. Let players pick the songs (r), or add a DJ that plays yours (a).", WHITE))
+        elif not self.st.get("bots"):
             lines.append(Text("No bots yet. ADD DJ BOT (a) puts one in a lobby: players hear its music in voice "
                               "chat and see it marked [BOT].", WHITE))
-        if not any(not s.get("why") for s in self.st.get("songs") or []):
+        if not requests and not any(not s.get("why") for s in self.st.get("songs") or []):  # else ADD DJ BOT says it
             lines.append(Text(HOW_TO_ADD_MUSIC, AMBER))
         lines.append(Text(RIGHTS, DIM))
         self.query_one("#bt-note", Static).update(Text("\n").join(lines))
         self.update_buttons()
         t.focus()
+
+    def on_resize(self) -> None:
+        """A small window keeps every button: the line of keys goes first (the buttons say the same)."""
+        for keys in self.query(".dialog-keys"):
+            keys.display = self.size.height >= 30
 
     def fill(self, text: str) -> None:
         t = self.query_one("#bt-bots", DataTable)
@@ -170,7 +215,7 @@ class BotsScreen(Dialog):
     def on_key(self, event) -> None:
         if isinstance(self.focused, Input):
             return
-        keys = {"a": "add", "p": "play", "s": "stop", "n": "next", "m": "music", "o": "power", "delete": "remove"}
+        keys = {**({"r": "requests"} if self.dj and not self.dj.get("error") else {}), **({"k": "autokick"} if has_kicks(self.dj) else {}), "a": "add", "p": "play", "s": "stop", "n": "next", "m": "music", "o": "power", "delete": "remove"}
         if event.key in keys:
             event.stop()
             self.act(keys[event.key])
@@ -183,8 +228,8 @@ class BotsScreen(Dialog):
         if what == "no":
             self.dismiss(None)
             return
-        if what == "add":
-            self.dismiss(("add", None))
+        if what in ("add", "requests", "autokick"):
+            self.dismiss((what, None))
             return
         b = self.selected()
         if b is None:
@@ -201,7 +246,12 @@ class BotsScreen(Dialog):
 
 
 BOTS_GUIDE = ("F12 › BOTS  ·  a DJ for a lobby's voice chat", [
-    ("Add a DJ", "F12 → Bots → ADD DJ BOT: pick the lobby, give the bot a name (up to 15 letters or numbers) and "
+    ("Song requests", "F12 → Bots → TURN ON SONG REQUESTS (r). " + REQUESTS_WHAT + " Staff: !skipnovote skips at once, "
+                      "!disabledj and !enabledj turn it off and on for the lobby. AUTO-KICK (k) is off unless you "
+                      "turn it on: then the DJ removes players whose songs or skip votes the lobby overwhelmingly "
+                      "rejects. While it's on, a DJ bot of yours in "
+                      "that lobby is paused, and comes back when you turn it off."),
+    ("Add a DJ", "F12 → Bots → ADD DJ BOT, then You do: your own .wav songs: pick the lobby, give the bot a name (up to 15 letters or numbers) and "
                  "pick its music: one song or the whole Music folder, shuffled or in order, on a loop or once. It "
                  "joins at once; players hear it in voice chat and see it marked [BOT]. It takes no player slot."),
     ("Music", "Songs are .wav files in the Music folder: drop them in the Upload folder and they move there by "

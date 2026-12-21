@@ -164,7 +164,7 @@ class UpdatesPanel(Dialog):
             yield Static('UPDATES', classes='dialog-title')
             yield Static(Text(f"Automatic game updates: {'ON' if game else 'OFF'}\n"
                               f"Automatic Oni updates: {'ON' if console else 'OFF'}\n\n"
-                              'Game updates wait while players are online. Oni updates apply to new console sessions.\n'
+                              'Game updates wait while players are online. After an Oni update, restart this window to use it.\n'
                               'You can edit update times under F8. Halo game files are updated with setup --update.'), classes='dialog-body')
             yield Select([('Check game version', 'game-check'), ('Update game now (when empty)', 'game-update'),
                           ('Check Oni update channel', 'console-check'), ('Update Oni now', 'console-update'),
@@ -237,6 +237,8 @@ async def updates_dialog(app):
             # silent wait of several minutes.
             await app.push_screen_wait(UpdateProgress(f'UPDATING {kind.upper()}', tool, ['updates', choice],
                                                       wait_online=kind == 'game'))
+            if kind == 'console' and hasattr(app, 'offer_restart'):
+                await app.offer_restart(asked=True)
             return
         app.notify('Checking updates…' if verb == 'check' else 'Updating… This may take several minutes.', title='Updates', timeout=10)
         rc, output = await app.power_run('updates', choice)
@@ -247,7 +249,7 @@ async def updates_dialog(app):
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-# What the game updater (ibigs-reclaimer-update) prints at each stage -> (step, words for the step line).
+# What the game updater prints at each stage -> (step, words for the step line).
 GAME_STEPS = [(re.compile(r"server version|Couldn't check online"), 1, "Checking for the newest Project Reclaimer"),
               (re.compile(r"^Downloading "), 2, "Downloading the new version (1-3 GB the first time, less after)"),
               (re.compile(r"built-in game modes"), 3, "Installing the built-in game modes"),

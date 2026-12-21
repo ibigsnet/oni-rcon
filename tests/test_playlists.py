@@ -12,7 +12,7 @@ from oni_rcon.demo import serve_fakes
 from oni_rcon.playlist_ui import Editor, Playlists
 from oni_rcon.tenant import TenantApp
 
-LIST = {"folder": "/srv/ibigs/stacks/reclaimer/shared/content/Playlists",
+LIST = {"folder": "/example/content/Playlists",
         "library": [{"path": "Forge/rf-0123456789abcdef0123.json", "name": "Zeta Mix", "games": 12,
                      "source": "forge", "modified": 1760000000},
                     {"path": "Oni/alpha.json", "name": "Alpha", "games": 2, "source": "oni", "modified": 1760300000},

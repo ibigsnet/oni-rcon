@@ -3,25 +3,16 @@
 Thanks for helping out. Contributors are invited: you can read this repository, work in your own fork and send
 pull requests, which the maintainer (@ibigsnet) reviews and merges.
 
-## Keep unreleased work in here
+## Public source
 
-oni-rcon is GPL-3.0 and builds on [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon). The IBIGS changes in
-this repository go to customers' servers through a signed update channel, so unreleased work stays here until it
-ships:
-
-- Don't push this repository, or your branches, to another account or host. Your fork is the only other copy on
-  GitHub; GitHub keeps forks of a private repository private.
-- Don't hand out builds you make from it. Customers get the signed releases.
-- Report security problems to the maintainer privately, not in a public channel.
-- Never commit secrets: RCON passwords, Discord webhook URLs, Steam logins, server addresses from a customer's
-  console. Tests use the fake servers in `oni_rcon.demo`.
+This repository is public. Use the simulated servers in `oni_rcon.demo` and synthetic examples.
+Keep operator settings, customer data, screenshots of real systems, access details, logs and deployment scripts
+out of branches, issues, pull requests and release archives. Verify the staged diff and commit identity before pushing.
+Report possible exposure privately to the maintainer.
 
 ## Workflow
 
-Only the maintainer pushes to `main`, bumps the version and publishes releases (`src/oni_rcon/__init__.py`,
-`IBIGS.md`, the signed customer channel).
-
-1. Press **Fork** on GitHub. The fork is private, like this repository.
+1. Fork this public repository.
 2. Clone your fork and add this repository as `upstream`:
 
    ```bash
@@ -61,3 +52,6 @@ under `.github/workflows/` or the update/release code (`src/oni_rcon/update.py`)
 - Say what you see on screen in plain words: customers are server owners, not programmers.
 - Moderation scope: oni flags cheating for a person to review. It never kicks, bans or mutes by itself, and never
   acts on ordinary chat.
+
+Based on [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon). This edition is licensed under
+[GPL-3.0-or-later](LICENSE). See [NOTICE](NOTICE) for attribution.

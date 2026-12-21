@@ -19,16 +19,14 @@ from .config import Server, add_servers, parse_target
 from .rcon import Rcon, Tunnel
 
 
-# IBIGS customer servers (the console opened by `oni`, IBIGS_ONI_TENANT=1): the lobbies on the customer's own server
-# are found by themselves, and a new one is added on F7 (ADD LOBBY). A customer opened this screen wanting a new lobby
-# (3 Dec 2026), so here it says plainly that it is for a server on ANOTHER machine, and names no settings file.
+# Managed installations list their own lobbies. The connection form adds a remote server.
 TENANT_TITLE = ("Connect this console to a Halo 3 server on another machine. You need that server's address and its "
                 "console (RCON) password.")
 TENANT_LOBBY_LINE = "Want another lobby on this server? Open the console, then F7 → ADD LOBBY."
 
 
 def tenant() -> bool:
-    return os.environ.get("IBIGS_ONI_TENANT") == "1"
+    return os.environ.get("ONI_MANAGED") == "1" or os.environ.get("IBIGS_ONI_TENANT") == "1"
 
 
 def target(address: str, port: str) -> str:

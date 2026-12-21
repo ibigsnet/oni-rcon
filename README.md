@@ -1,136 +1,16 @@
-## IBIGS fork: current release 0.9.0+ibigs.39 (15 December 2026)
+# ONI RCON · IBIGS edition
 
-This is IBIGS's public fork of [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) 0.9.0 (GPL-3.0), the console
-behind the IBIGS fleet and every IBIGS customer server. `main` is the maintained source. Customer servers don't
-pull from GitHub: they get signed releases through IBIGS's update channel (**F9** → update now, or the nightly run).
+Manage Project Reclaimer dedicated servers from a terminal. Try the demo before connecting to a server.
+See [installation](#install), [optional integrations](IBIGS.md) and [source releases](https://github.com/ibigsnet/oni-rcon/releases).
 
-### Latest releases
+### Changes in the .45 console
 
-- **0.9.0+ibigs.39** (15 Dec): **choose how many games the end-of-game vote offers.** F12 → Lobby settings: Games on
-  the end-of-game vote (2 to 7, the default 3, or no vote: the next game is picked at random by weight) and None of
-  the above on or off. It applies from the next vote, no restart. Shown for servers on game 0.10.13 or newer; before
-  you save anything but 3 games with None of the above, the console warns that players on game 0.10.12 or older can't
-  vote on it. When a lobby's playlist sets its own vote, the console says so. On the command line: `oni vote [LOBBY|all]
-  [GAMES] [veto=on|off]` and `oni settings LOBBY vote_choices=N vote_veto=on|off` (IBIGS.md).
-- **0.9.0+ibigs.38** (3 Dec): **a DJ bot for your lobby's voice chat.** F12 → Bots → ADD DJ BOT: pick the lobby,
-  name the bot and pick its music (the whole Music folder shuffled or in order, or one song; on a loop or once). It
-  joins at once, players hear it in voice chat and see it marked [BOT], and it takes no player slot. PLAY, STOP, NEXT
-  SONG, CHANGE MUSIC, TURN OFF / ON and REMOVE; each bot shows whether it's playing, stopped or can't reach its lobby.
-  Songs are .wav files: drop them in the Upload folder and they move to the Music folder by themselves. Nothing to
-  download: the bot that matches the lobby's game version (0.10.11 or newer) comes with the console, and each bot
-  runs locked away in a box of its own that sees only the Music folder. On the command line: `oni bot list|songs|add|
-  play|stop|next|music|off|on|remove` (IBIGS.md). Use music you have the right to play.
-- **0.9.0+ibigs.37** (3 Dec): **change a lobby's games yourself.** F12 → Playlist lists the games a lobby plays,
-  with what's special about each (Sprint, Weight 2, Teams…) and a find box. Per game: sprint (Off / Unlimited /
-  Stamina, with its speed and how long it lasts), how often it comes up, lobby sizes, teams, its name, player size,
-  movement and more; ALL GAMES… sets the same on every game (sprint on for all of them in one go); ADD, REMOVE, UP /
-  DOWN and UNDO. Every change is checked before it's saved (the server is asked too), so a playlist the server would
-  refuse is never written, and it takes effect from the next vote. On the command line: `oni playlist show|set|set-all|
-  add|remove|move|undo|check LOBBY` (IBIGS.md). The console also reads Project Reclaimer 0.10's answer to a saved
-  change, so it says "applied" instead of "normally applies within a few seconds".
-- **0.9.0+ibigs.36** (3 Dec): **add a lobby.** F7 → ADD LOBBY (A) adds a lobby with its own settings and its own
-  address and starts it; when the plan has no room, it says why and what to do. On the command line: `oni add
-  ["Name"]`. "+ ADD SERVER" on a customer console now asks whether a new lobby or another machine is meant, and the
-  setup screen says plainly that it connects to a server on another machine.
-- **0.9.0+ibigs.35** (1 Dec): **lobby settings save on every server.** Changing a lobby's settings (F12 → Lobby
-  settings, `oni settings`, `oni visibility`, `oni stats`) no longer refuses a server whose settings end with a value
-  spread over several lines, or without a final line break. Found on the canary test of 0.9.0+ibigs.34.
-- **0.9.0+ibigs.34** (1 Dec): **hide a server from the server list, and switch Stats & EXP off.** F12 → Lobby
-  settings has two more rows per lobby: Server list (Listed / Hidden, friends can still join by address) and Stats &
-  EXP (On / Off for this server). On the command line: `oni visibility [LOBBY|all] hidden|listed` and
-  `oni stats [LOBBY|all] on|off`. Hiding needs Project Reclaimer 0.10.0 or newer, the Stats & EXP switch 0.10.11 or
-  newer; an older server is told to update the game first.
-- **0.9.0+ibigs.33** (27 Nov): **SHARE / JOIN shows the real address on IBIGS servers.** It now reads the public
-  address the server's own IBIGS setup verified (/var/lib/ibigs/nat.env), so customers see e.g. `203.0.113.7:20061`
-  instead of "your public IP, port 20061".
-- **0.9.0+ibigs.32** (27 Nov): **no more 127.0.0.1 as a server's address.** When the server reports a local
-  address, F3's SHARE / JOIN now gives only the port and points to the IP in your hosting panel, or shows this
-  machine's own public name when it has one. CONSOLE LINK says "this machine, port N" instead of 127.0.0.1.
-- **0.9.0+ibigs.31** (19 Nov): **game types saved with starting weapons are accepted again.** Since Project
-  Reclaimer 0.10.4 a game type can carry starting weapons (and a few other new fields); the Halo 3 file check still had
-  October's list of fields, so Forge downloads and uploads of such game types were refused as "fields Reclaimer doesn't
-  use: weapons". The check now knows the game's current fields and still checks every weapon entry (tag-path names only,
-  no unknown keys) and that a packed map is a real Halo 3 variant.
-- **0.9.0+ibigs.30** (10 Nov): **custom maps and game types are back in the pickers on Project Reclaimer 0.10.** A 0.10
-  server tells a console about its base maps and built-in game types only, so Forge saves, map variants and custom
-  game types had gone from SELECT MAP, SELECT MODE and the playlist editor, though the server still had and played
-  them. The console now reads the server's content folder and the game's variant folders itself and lists what it
-  finds there. Servers before 0.10 are untouched. See [IBIGS.md](IBIGS.md#custom-content-on-project-reclaimer-010-090ibigs30).
-- **0.9.0+ibigs.29** (30 Oct): brings in upstream oni-rcon (desktop 1.10.0 main + staging): **F4** kicked players with
-  PARDON, the admins list (add/remove, MAKE ADMIN) and VPN lists; a note on a card when its server is behind the latest
-  Project Reclaimer release. **F3** now leads with **SHARE / JOIN**, the address players join at (`c` copies it), and
-  the console's own RCON line reads **CONSOLE LINK**. Plug-ins are not shown or run on customer consoles. The fleet
-  view no longer stops with an error when a server row has no image.
-- **0.9.0+ibigs.28** (17 Oct): when oni runs on the same machine as the server, it signs in with the server's host
-  key and uses the spot the server keeps for its own machine, so it is never turned away when 4 tools are already
-  connected. A full console now reads **CONSOLE FULL** and oni keeps retrying, instead of looking like a wrong password.
-- **0.9.0+ibigs.27** (17 Oct): every ReclaimerForge download, Workshop item and upload is checked to be Halo 3
-  content before it is installed (`h3check`); a release that fails goes on the IBIGS hold list and can't be installed
-  anywhere until it is reviewed.
-- **0.9.0+ibigs.26** (16 Oct): fuzzy search in every search box ("gluch" finds Gulch); **F9 → Check & fix**
-  (`oni doctor`) finds and repairs common setup problems.
-- **0.9.0+ibigs.25** (16 Oct): big Workshop mods install again (no 30-second cut-off).
-- **0.9.0+ibigs.24** (15 Oct): one-click Forge deploy, live status words, one boot animation of your choice.
+- **F12 → Bots** offers a choice between your music and player requests. A compatible helper supplies the DJ.
+- **Auto-kick** starts off. An operator can switch it on or off while requests are active. A small terminal keeps the controls visible.
+- **Restart this window** reloads an updated console without restarting a lobby. The prompt appears only with a configured release link.
 
-Full release notes, newest first: [IBIGS.md](IBIGS.md).
-
-### What the IBIGS fork adds
-
-**END ROUND / END MATCH** are available directly above the player roster, with more controls under **F3**.
-Confirmation names the target server, map, mode and player count. End match keeps the server process running.
-
-**Clickable findings and notifications** open the relevant server and recheck the reported player's full ID
-against a fresh roster. The reporter and subject are separate links. Missing or ambiguous identities leave
-no player selected; opening a report never performs moderation.
-
-**Conversation context:** review findings retain up to 20 player messages from the preceding two minutes,
-mark the trigger, then collect up to 20 follow-up messages over two minutes. F11 updates the same finding
-without another alert; **EXPAND** gives the conversation the full evidence panel. Timestamps, channels and
-clickable speakers help identify what a request refers to. Pronouns such as “him” never guess a player.
-Feed gaps are marked; round changes preserve chat. Only observed messages are available, with the existing
-one-hour / 200-finding history limit. Busy fleet responses prioritize newer conversations.
-
-**Quieter Superintendent:** Infection, Fat Kid and SWAT suppress kill-count highlights and suspicion flags.
-Other modes limit highlights to one per player per five minutes and one per server per minute. Explicit
-help requests, requests to kick/ban/mute, and player allegations produce review alerts with the original chat.
-Game-mod discussion, command tutorials and denials are excluded. Repeat chat topics are suppressed for two
-minutes across speakers, with a one-minute per-speaker/category limit that survives round changes. This is
-English-language triage, not a guarantee that every request is detected. Native anti-cheat reports and
-repeated kick votes remain eligible in every mode.
-
-**Ctrl+G** opens fleet player search. Exact and substring matches rank first; small name typos and adjacent
-transpositions are supported and labelled. Structured filters remain non-fuzzy, stale rosters are excluded,
-duplicate names retain their identities, and opening a result checks the full player ID.
-
-**CLEAR ALL ALERTS / Ctrl+L** acknowledges every server in the open console, including filtered servers.
-Current health conditions and report history remain. **F11** or the Superintendent opens recent findings:
-repeated kick votes, reciprocal vote fights, kill bursts, explicit native medals and reports requiring review.
-Suspicion never triggers automatic moderation. Perfection requires an explicit native medal event.
-Customer findings observe the connected event feed while the console is open. The fleet console reads findings from
-independent private node observers; it does not stream the full native feed into F2.
-
-Customer VMs launch `oni`, which discovers only their own local lobbies. **F6** opens ReclaimerForge;
-provisioning supplies a private customer catalog/download credential, and personal overrides are preserved.
-**F7** controls lobbies, **F8** is AUTOMATION (rules such as spree announcers, `!admin` calls and server-down alerts; schedules; ADMIN/VIP/MOD roles; the votes switch; Discord; see [docs/AUTOMATION.md](docs/AUTOMATION.md)), and **F9** checks updates and manages automatic
-updates. New-client images enable Oni and guarded game updates by default; existing choices are preserved.
-Verified Forge downloads are staged with content hashes, without silently loading a map or restarting a game.
-In the fleet console, **F9** browses the controller's shared Forge catalog and **F6** retains guarded container operations.
-**F10** reports health. The fixed sidebar and bounded polling preserve the selected command target.
-
-The IBIGS deployment target is Linux: customer scheduling uses POSIX file locks and the VPS system service,
-and the fleet console runs the terminal in a Linux container. CI runs the complete suite on Linux with Python 3.11, 3.12
-and 3.13. Native Windows hosting helpers are not supported by this maintained fork.
-
-API mappings were checked against ReclaimerForge's real catalog, manifest and OpenAPI schema. Credentials stay on
-the API origin, asset fetches are restricted to Forge/its CDN, paths cannot escape the content root via a symlink,
-and server/catalog terminal control characters are removed. Shell-string password/key commands stay disabled.
-Self-updating binaries remain disabled: reviewed, pinned IBIGS source is packaged with its license and source.
-
-> **IBIGS maintained copy:** On the fleet console host, run `oni-rcon`. See [IBIGS setup and limitations](IBIGS.md) and [source review](SECURITY-REVIEW.md). Startup update checks are disabled.
-
-# oni-rcon
-
-![oni-rcon boot screen: the ONI emblem over the clearance check](docs/boot.png)
+This is the portable source edition. The [upstream project](https://github.com/viik2k/oni-rcon)
+maintains the desktop release. The terminal can connect directly without an IBIGS account.
 
 **An ONI-themed terminal admin console for Project Reclaimer Halo 3 dedicated servers.**
 Every server you run on one screen: players, live intercepts, kicks and bans, map and mode control, votes, VPN
@@ -138,9 +18,9 @@ allowances and a raw command console, wrapped in Office of Naval Intelligence, S
 
 ![Assets tab: players table and personnel dossier](docs/assets.png)
 
-On the fleet console host, run `oni-rcon`. From a clone: `uv sync`, then `uv run oni-rcon`. A direct connection opens a setup screen:
+From a clone, run `uv sync`, then `uv run oni-rcon`. A direct connection opens a setup screen:
 type the server address and RCON password, and it tests them. **Try the demo** looks around three simulated servers.
-The desktop app in `desktop/` (Tauri) comes from upstream [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon) and is kept in step with it; IBIGS builds and supports the terminal console.
+The desktop app in `desktop/` (Tauri) comes from upstream [viik2k/oni-rcon](https://github.com/viik2k/oni-rcon). IBIGS maintains this terminal edition.
 
 **No server yet?** In the [desktop app](desktop/README.md), **HOST ONE HERE** on the setup screen asks for a name and a
 join password, downloads Project Reclaimer's dedicated server, sets it up from your Steam copy of MCC, turns its remote
@@ -258,7 +138,7 @@ Also:
 
 ## Install
 
-On the fleet console host, run `oni-rcon`. The launcher and the fleet limits are in [IBIGS.md](IBIGS.md).
+Use the standard RCON client for a standalone server. See [optional integrations](IBIGS.md) for managed features.
 
 From a clone, with Python 3.11+:
 
@@ -429,7 +309,7 @@ health_min_free_mb = 1024            # alert when memory available falls under t
 health_service = "halo-blueflame"    # optional: a systemd service to watch; leave it out and its panel is hidden
 ```
 
-[`oni-rcon.example.toml`](oni-rcon.example.toml) uses the same installed IBIGS helper, including swap. Standalone operators can supply their own helper as an explicit argument list; implicit shell commands are rejected. Reports are limited to 2 MiB and 30 seconds. The report is plain lines:
+[`oni-rcon.example.toml`](oni-rcon.example.toml) shows the command format. Supply your own helper as an explicit argument list; implicit shell commands are rejected. Reports are limited to 2 MiB and 30 seconds. The report is plain lines:
 
 | Line | Fields |
 |---|---|
@@ -630,7 +510,7 @@ file. [docs/PLUGINS.md](docs/PLUGINS.md) is the protocol.
 | Key | Action |
 |---|---|
 | `F1`–`F6`, `F10` | Assets · Intercepts · Operations · Blacklist · Console · Forge · Health |
-| `F8` | Plug-ins (IBIGS customer and fleet consoles use F8 for AUTOMATION / filter; the tab is still there to click in the fleet console) |
+| `F8` | Plug-ins (in managed mode, F8 opens Automation or the fleet filter) |
 | `1`–`9` | select server |
 | `g` | go to any server: the list puts the busiest first and filters as you type |
 | `Ctrl+F` | find a player on any server |
@@ -673,7 +553,7 @@ Animations follow Textual's `TEXTUAL_ANIMATIONS` (`none`, `basic` or `full`), so
 turns them off.
 
 `__version__` lives in `src/oni_rcon/__init__.py`. This copy does not publish release binaries from a tag, and a running
-console does not replace itself. Updates ship as a reviewed source build; see [IBIGS.md](IBIGS.md).
+console does not replace itself. See [IBIGS.md](IBIGS.md) for update options.
 
 ## Thanks
 
@@ -691,6 +571,3 @@ contains no game files.
 ## License
 
 GPL-3.0-or-later. Copyright (c) 2026 Arche Labs, with portions copyright (c) 2026 ibigs, LLC. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-
-IBIGS customer controls remain F7 Start/Stop, F8 Automation (rules, schedules, roles, votes, Discord) and F9 Updates. The upstream Health tab is F10. Generated customer inventory enables the local, read-only health helper automatically.
