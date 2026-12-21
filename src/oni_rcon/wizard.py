@@ -153,7 +153,9 @@ class SetupApp(App):
         self.set_timer(2.0, self.repaint_all)
 
     def repaint_all(self) -> None:
-        self.screen.refresh(layout=True)
+        # A delayed refresh may fire while the setup window is closing.
+        if self.screen_stack:
+            self.screen.refresh(layout=True)
 
     def on_resize(self) -> None:
         self.call_after_refresh(self.fit_emblem)

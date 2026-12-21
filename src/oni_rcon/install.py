@@ -91,7 +91,7 @@ def plan(manifest: dict) -> list[File]:
 
 HOLDS_URL = os.environ.get("ONI_FORGE_HOLDS_URL", "")
 REPORT_URL = os.environ.get("ONI_FORGE_REPORT_URL", "")
-_holds: tuple[float, set] = (0.0, set())
+_holds: tuple[float, set] | None = None
 
 
 def held(listing_id: str, version_id: str) -> str | None:
@@ -103,7 +103,8 @@ def held(listing_id: str, version_id: str) -> str | None:
     import urllib.request
     if not HOLDS_URL or not listing_id:
         return None
-    if time.monotonic() - _holds[0] > 300:
+    # A monotonic clock may start near zero. Only a successful read populates the cache.
+    if _holds is None or time.monotonic() - _holds[0] >= 300:
         try:
             with urllib.request.urlopen(HOLDS_URL, timeout=5) as r:
                 doc = json.loads(r.read(1 << 20))

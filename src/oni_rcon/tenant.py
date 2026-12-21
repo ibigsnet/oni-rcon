@@ -235,9 +235,9 @@ def toggle_note(cur: dict) -> str:
 def toggle_changes(cur: dict, got: dict) -> list:
     """The `oni settings` arguments for the two rows, only for a row whose choice changed."""
     out = []
-    if 'listing' in got and (got['listing'] == 'hidden') != bool(cur.get('hidden')):
+    if got.get('listing') in ('listed', 'hidden') and (got['listing'] == 'hidden') != bool(cur.get('hidden')):
         out.append(f"hidden={'true' if got['listing'] == 'hidden' else 'false'}")
-    if 'stats' in got and (got['stats'] == 'on') != bool(cur.get('report_games', True)):
+    if got.get('stats') in ('on', 'off') and (got['stats'] == 'on') != bool(cur.get('report_games', True)):
         out.append(f"report_games={got['stats']}")
     return out
 

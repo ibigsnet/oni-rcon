@@ -197,7 +197,11 @@ def test_a_lobby_on_one_map_is_told_how_to_get_a_playlist(tmp_path, monkeypatch)
         app = TenantApp([Server(port=p, password="demo") for p in ports], by="pytest", intro=False)
         async with app.run_test(size=(140, 48)) as pilot:
             app.run_worker(app.lobby_playlist("h3-01"))
-            assert await wait_for(pilot, lambda: isinstance(app.screen, Notice) and "F3 PLAYLISTS" in app.screen.body)
+            assert await wait_for(pilot, lambda: isinstance(app.screen, Notice) and app.screen.is_mounted
+                                  and bool(app.screen.query("#no")) and app.screen.query_one("#no").is_mounted)
+            assert "F3 PLAYLISTS" in app.screen.body
+            await pilot.press("escape")
+            assert await wait_for(pilot, lambda: not isinstance(app.screen, Notice))
     asyncio.run(go())
 
 
