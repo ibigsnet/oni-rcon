@@ -3,6 +3,8 @@
 import asyncio
 import json
 
+import pytest
+
 from oni_rcon.app import Form, Pick
 from oni_rcon.config import Server
 from oni_rcon.demo import serve_fakes
@@ -43,6 +45,13 @@ def test_player_facing_words_name_no_settings_keys():
     assert "friends can still join by address" in words
 
 
+def test_missing_or_unset_controls_never_change_settings():
+    assert toggle_changes(NEW, {"listing": "hidden", "stats": ""}) == ["hidden=true"]
+    assert toggle_changes({**NEW, "hidden": True}, {"listing": "", "stats": "off"}) == ["report_games=off"]
+    assert toggle_changes(NEW, {"listing": None, "stats": None}) == []
+    assert toggle_changes(NEW, {"listing": "unknown", "stats": "unknown"}) == []
+
+
 def run_settings(tmp_path, monkeypatch, settings, choose):
     log = tmp_path / "calls.log"
     tool = tmp_path / "oni"
@@ -66,18 +75,32 @@ def run_settings(tmp_path, monkeypatch, settings, choose):
             await pilot.press("f12")
             for _ in range(120):
                 await pilot.pause(0.05)
-                if isinstance(app.screen, Pick):
+                if isinstance(app.screen, Pick) and app.screen.is_mounted:
                     break
+            else:
+                pytest.fail("The lobby picker did not open")
             app.screen.dismiss("settings")
             for _ in range(120):
                 await pilot.pause(0.05)
-                if isinstance(app.screen, Form):
+                if not isinstance(app.screen, Form) or not app.screen.is_mounted:
+                    continue
+                form = app.screen
+                if all(form.query(f"#field-{k}") and form.query_one(f"#field-{k}").is_mounted
+                       and isinstance(form.query_one(f"#field-{k}").value, str) for k, *_ in form.fields):
                     break
+            else:
+                pytest.fail("The settings form did not finish loading")
             seen["fields"] = [k for k, *_ in app.screen.fields]
             for key, value in choose.items():
                 app.screen.query_one(f"#field-{key}").value = value
+            await pilot.pause()
             app.screen.submit()
-            await pilot.pause(1.0)
+            for _ in range(120):
+                await pilot.pause(0.05)
+                if any(line.startswith("settings h3-01 ") and "=" in line for line in log.read_text().splitlines()):
+                    break
+            else:
+                pytest.fail("The helper did not receive the settings change")
     asyncio.run(go())
     return seen["fields"], log.read_text().splitlines()
 

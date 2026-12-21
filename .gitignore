@@ -10,7 +10,6 @@ oni-rcon.toml
 # ban lists are player data (IDs, IPs): never commit one, or a backup of one
 bans*.json
 *.bak*
-ibigs/fleet-rules/tests/pkg/
 # local runtime state: vault.key and vault.enc are secrets, never commit them
 data/
 # frontend/ holds only installed packages and build output

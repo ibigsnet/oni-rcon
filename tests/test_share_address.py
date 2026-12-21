@@ -50,7 +50,7 @@ def test_share_address_is_the_reported_public_address_and_game_port():
 
 
 def test_a_local_address_gives_only_the_port():
-    for local in ("0.0.0.0:20023", "127.0.0.1:20023", "10.0.0.5:20023", "192.168.1.4:20023", "172.20.0.2:20023",
+    for local in ("0.0.0.0:20023", "127.0.0.1:20023", "10.254.253.246:20023", "192.168.253.245:20023", "172.31.253.244:20023",
                   "100.64.0.1:20023", ":20023", "localhost:20023", "[::]:20023", "[fe80::1]:20023"):
         addr, why = share_address(local)
         assert addr == "" and "port 20023" in why, local
@@ -61,7 +61,7 @@ def test_a_local_address_gives_only_the_port():
 def test_public_address_setting_fills_in_a_local_report_and_keeps_the_game_port():
     assert share_address("0.0.0.0:20023", "203.0.113.9") == ("203.0.113.9:20023", "")
     assert share_address(":20023", "203.0.113.9:1") == ("203.0.113.9:20023", "")  # the game port, not the setting's
-    assert share_address("10.0.0.5:20023", "10.0.0.6")[0] == ""                    # a local setting doesn't help
+    assert share_address("10.254.253.246:20023", "10.254.253.242")[0] == ""                    # a local setting doesn't help
     assert share_address(JOIN, "203.0.113.9") == (JOIN, "")                        # the server's own word wins
 
 
@@ -173,9 +173,9 @@ def test_help_and_start_guide_mention_the_share_address():
     assert "on F3 once a lobby is running" in text
 
 
-# --- IBIGS 2026-11-27: a customer joined 127.0.0.1:20061 -----------------------------------------------------------
+# A local report must never send a player to their own loopback interface.
 def test_a_local_report_never_shows_the_local_address():
-    for local in ("127.0.0.1:20061", "0.0.0.0:20061", "10.60.0.3:20061", "192.168.1.4:20061"):
+    for local in ("127.0.0.1:20061", "0.0.0.0:20061", "192.168.253.241:20061", "192.168.253.245:20061"):
         addr, why = share_address(local)
         host = local.rsplit(":", 1)[0]
         assert addr == "" and host not in why and "port 20061" in why, (local, why)
@@ -207,7 +207,7 @@ def test_the_machines_public_name_fills_in_a_local_report(monkeypatch):
 
 def test_own_public_name_rejects_local_and_unresolvable_names(monkeypatch):
     monkeypatch.setattr(app_mod, "NAT_ENV", "/nonexistent/nat.env")
-    for fqdn, ip in (("localhost", "127.0.0.1"), ("box.local", "192.168.1.2"), ("halo.example.com", "10.0.0.5")):
+    for fqdn, ip in (("localhost", "127.0.0.1"), ("box.local", "192.168.253.240"), ("halo.example.com", "10.254.253.246")):
         monkeypatch.setattr(app_mod, "_OWN_NAME", [])
         monkeypatch.setattr(app_mod.socket, "getfqdn", lambda f=fqdn: f)
         monkeypatch.setattr(app_mod.socket, "gethostbyname", lambda n, i=ip: i)
@@ -220,7 +220,7 @@ def test_own_public_name_rejects_local_and_unresolvable_names(monkeypatch):
 
 def test_an_ibigs_servers_saved_nat_address_comes_first(tmp_path, monkeypatch):
     env = tmp_path / "nat.env"
-    env.write_text("PUBLIC=203.0.113.44\nGWMAC=aa:bb\nAT=1\n")
+    env.write_text("PUBLIC=203.0.113.44\nIGNORED=example\n")
     assert app_mod.ibigs_nat_public(str(env)) == "203.0.113.44"
     monkeypatch.setattr(app_mod, "NAT_ENV", str(env))
     monkeypatch.setattr(app_mod, "_OWN_NAME", [])
@@ -228,6 +228,6 @@ def test_an_ibigs_servers_saved_nat_address_comes_first(tmp_path, monkeypatch):
     monkeypatch.setattr(app_mod.socket, "gethostbyname", lambda n: "203.0.113.20")
     assert app_mod.own_public_name() == "203.0.113.44"
     assert share_address("[::]:20061", app_mod.own_public_name()) == ("203.0.113.44:20061", "")
-    env.write_text("PUBLIC=10.60.0.5\n")  # a local address saved there never counts
+    env.write_text("PUBLIC=192.168.253.241\n")  # a local address saved there never counts
     assert app_mod.ibigs_nat_public(str(env)) == ""
     assert app_mod.ibigs_nat_public(str(tmp_path / "missing")) == ""

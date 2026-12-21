@@ -220,6 +220,19 @@ def test_setup_emblem_moves_aside_when_short(tmp_path):
     asyncio.run(go())
 
 
+def test_delayed_setup_refresh_after_close():
+    from types import SimpleNamespace
+    from oni_rcon.wizard import SetupApp
+
+    refreshed = []
+    app = SimpleNamespace(screen_stack=[])
+    SetupApp.repaint_all(app)
+    app.screen = SimpleNamespace(refresh=lambda **kw: refreshed.append(kw))
+    app.screen_stack.append(app.screen)
+    SetupApp.repaint_all(app)
+    assert refreshed == [{"layout": True}]
+
+
 def test_self_update_is_disabled(tmp_path, monkeypatch):
     from oni_rcon import update
     import urllib.request
@@ -422,6 +435,7 @@ def test_markup_in_a_name_is_just_a_name():
         async with app.run_test(size=(160, 48)) as pilot:
             await settle(app, pilot, "players")
             t = app.query_one("#players")
+            assert await until(pilot, lambda: any(app.row_players.get(k, {}).get("name") == "[/]" for k in t.ids))
             t.move_cursor(row=next(i for i, k in enumerate(t.ids) if app.row_players[k]["name"] == "[/]"))
             t.focus()
             await pilot.press("k")  # this crashed the console: the name was read as markup in the dialog title

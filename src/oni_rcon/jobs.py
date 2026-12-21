@@ -24,7 +24,15 @@ from .safety import clean
 ACTIONS = {'broadcast', 'shuffle', 'start', 'stop', 'restart', 'update-game', 'update-console'}
 EVENTS = {'before_match', 'after_match', 'match_start'}
 from .schedule import PHASES, ROOT, MatchEvents, atomic_json, cron_due, cron_fields  # noqa: F401 (re-exported)
-WRAPPER = '/usr/local/bin/oni'
+
+def helper_path(variable, default=""):
+    value = os.environ.get(variable, default)
+    if not value or not Path(value).is_absolute():
+        raise ValueError(f"Set {variable} to an absolute helper path.")
+    return value
+
+
+WRAPPER = helper_path("ONI_WRAPPER", "/usr/local/bin/oni")
 
 
 def validate(job):
@@ -138,7 +146,7 @@ def inventory():
 
 
 def container_states():
-    """service -> docker compose state (running, exited, ...), so rules can tell a stop from an outage."""
+    """service -> process state (running, exited, ...), so rules can tell a stop from an outage."""
     wrapper = runpy.run_path(WRAPPER)
     return {k: v.get('state', '') for k, v in wrapper['compose_services']().items()}
 
@@ -315,10 +323,13 @@ class Worker:
                     return
                 async with self.action_lock:
                     if action.startswith('update-'):
-                        tool = '/usr/local/sbin/ibigs-' + ('oni-update' if action == 'update-console' else 'reclaimer-update')
-                        argv = [tool] + (['--yes'] if action == 'update-game' else [])
-                        if os.geteuid() != 0:
-                            argv = ['sudo', '-n', *argv]
+                        setting = "ONI_CONSOLE_UPDATER" if action == "update-console" else "ONI_GAME_UPDATER"
+                        try:
+                            tool = helper_path(setting)
+                        except ValueError as exc:
+                            self.record(job, target, str(exc))
+                            return
+                        argv = [tool] + (["--yes"] if action == "update-game" else [])
                     else:
                         argv = [WRAPPER, action, target, '--yes']
                     rc = await asyncio.to_thread(run_fixed, argv)
@@ -385,14 +396,15 @@ class Worker:
         next_inventory = 0
         next_heartbeat = 0
         names = []
-        active = Path('/opt/ibigs/oni-rcon/current')
-        release = active.resolve() if active.exists() else None
+        from .restart import current_link
+        active = current_link()
+        release = active.resolve() if active and active.exists() else None
         while True:
             self.jobs = self.store.load()  # malformed policy fails closed, systemd reports the failure
             self.rules.reload()  # a bad rules file pauses the rules only, and says so in their history
             now = time.time()
             if now >= next_inventory:
-                if release and active.exists() and active.resolve() != release and not self.pending:
+                if release and active and active.exists() and active.resolve() != release and not self.pending:
                     os.execv(WRAPPER, [WRAPPER, 'jobs', 'run'])
                 names = await self.refresh_clients()
                 next_inventory = now + 10

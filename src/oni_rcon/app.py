@@ -530,26 +530,27 @@ def public_host(host: str) -> bool:
 _OWN_NAME: list[str] = []
 
 
-NAT_ENV = "/var/lib/ibigs/nat.env"  # IBIGS servers: PUBLIC=<the shared address players use>, kept by ibigs-address
+NAT_ENV = environ.get("ONI_PUBLIC_ADDRESS_FILE", "")
 
 
 def ibigs_nat_public(path: str | None = None) -> str:
-    """The public address an IBIGS server's own setup verified and saved (only a public one counts), else ""."""
+    """Read an optional public address supplied by this server's operator."""
     path = path or NAT_ENV
+    if not path:
+        return ""
     try:
-        for ln in open(path, encoding="utf-8"):
-            if ln.startswith("PUBLIC="):
-                v = ln.split("=", 1)[1].strip()
-                return v if public_host(v) and _is_ip(v) else ""
-    except OSError:
+        with open(path, encoding="utf-8") as saved:
+            for line in saved:
+                if line.startswith("PUBLIC="):
+                    value = line.partition("=")[2].strip()
+                    return value if _is_ip(value) and public_host(value) else ""
+    except (OSError, UnicodeError):
         pass
     return ""
 
 
 def own_public_name() -> str:
-    """This machine's public address for players: an IBIGS server's saved NAT address (IBIGS 2026-11-27: customer
-    consoles still said "your public IP" with no address), else its DNS name when that is a public one resolving
-    to a public address, else "". Looked up once; no outside service is asked."""
+    """Prefer an explicit address. Only use a DNS fallback that resolves publicly."""
     if not _OWN_NAME:
         name = ibigs_nat_public()
         if not name:

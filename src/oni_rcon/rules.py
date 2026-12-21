@@ -353,7 +353,7 @@ def describe(rule) -> str:
 
 # --- storage -----------------------------------------------------------------------------------------------------
 class RuleStore:
-    """rules.json, roles.json and discord.json beside the scheduled jobs (/srv/ibigs/automation, group ibigs-admin).
+    """rules.json, roles.json and discord.json beside the scheduled jobs.
     The console writes what people want; the background service reads it every few seconds."""
 
     def __init__(self, root=ROOT):
@@ -440,7 +440,7 @@ class RuleStore:
             votes[lobby] = bool(on)
         self._write("roles.json", {"players": players, "votes": votes})
 
-    # discord: {name: url}. Readable by the ibigs-admin group, like everything here; never shown in full.
+    # discord: {name: url}. Private to the automation operator, never shown in full.
     def webhooks(self):
         data = self._read("discord.json", {"schema": 1, "webhooks": {}})
         hooks = data.get("webhooks")

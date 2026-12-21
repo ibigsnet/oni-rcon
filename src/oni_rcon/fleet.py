@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import time
 import urllib.error
@@ -31,7 +32,12 @@ from .findings import Finding
 
 READS = frozenset('help status players maps modes nextmap vote bans vpn'.split())
 DISRUPTIVE = frozenset('map mode load endgame endround shuffle teamcount servername'.split())
-BASE = 'http://127.0.0.1:9190'
+def management_url():
+    """The optional operator adapter only talks to a configured loopback port."""
+    port = os.environ.get("ONI_FLEET_PORT", "")
+    if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+        raise ValueError("Set ONI_FLEET_PORT to a local TCP port (1–65535).")
+    return f"http://127.0.0.1:{int(port)}"
 
 
 def fleet_state(row, snapshot_fresh):
@@ -60,8 +66,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Fleet:
-    def __init__(self, token_file='/run/secrets/terminal.key'):
+    def __init__(self, token_file=None):
+        token_file = token_file or os.environ.get("ONI_FLEET_TOKEN_FILE")
+        if not token_file:
+            raise ValueError("Set ONI_FLEET_TOKEN_FILE to a private file.")
         self.token = Path(token_file).read_text().strip()
+        if not self.token:
+            raise ValueError("The operator credential file is empty.")
         self.opener=urllib.request.build_opener(NoRedirect(),urllib.request.ProxyHandler({}))
         self.view, self.rows, self.updated, self.locks = {}, {}, 0, {}
         self.health_enabled = True
@@ -78,7 +89,7 @@ class Fleet:
         if body is not None:
             headers.update({'Content-Type':'application/json','Origin':self.view['origin'],
                             'X-CSRF-Token':self.view['csrf']})
-        request=urllib.request.Request(BASE+path,headers=headers,
+        request=urllib.request.Request(management_url()+path,headers=headers,
                                        data=json.dumps(body).encode() if body is not None else None)
         try:
             with self.opener.open(request,timeout=timeout) as response:
@@ -175,7 +186,7 @@ class FleetRcon:
 
 
 class FleetApp(FleetHealthMixin, OniApp):
-    TITLE='IBIGS Reclaimer Fleet'
+    TITLE='ONI Reclaimer Fleet'
     FORGE_KEY='F9'
     PLUGINS_KEY=''  # F8 filters servers here; the plug-ins tab is clicked
     TRACK_ROUNDS=False  # Cached overview phases cannot prove completed rounds; fleet stats remain authoritative.
@@ -225,7 +236,7 @@ class FleetApp(FleetHealthMixin, OniApp):
         self.overview_updated = None
         self.browser_nodes=sorted({r['node'] for r in self.catalog.values()})
         servers=[Server(url='fleet://'+r['id'],name=self.label(r),ssh=r['node']) for r in matching_rows(fleet.rows.values(),sort=sort)]
-        super().__init__(servers,by='IBIGS Admin',intro=intro,prefs=prefs,updater=None,
+        super().__init__(servers,by='Fleet Admin',intro=intro,prefs=prefs,updater=None,
                          rcon_factory=lambda *args, **kwargs: FleetRcon(fleet, *args, **kwargs),
                          hint='Ctrl+F server search · Ctrl+G find player · F7 sort · F8 state filter · F11 Superintendent findings · Ctrl+L clear all alerts. F2 is the console event log; fleet gameplay reports are in F11.')
 
@@ -638,7 +649,7 @@ class FleetApp(FleetHealthMixin, OniApp):
         tags=sorted({tag for row in self.fleet.rows.values() for tag in server_tags(row)})
         tag_options=[('@'+tag+' ('+str(sum(tag in server_tags(r) and fleet_state(r,True)[0]=='online'
                                              for r in self.fleet.rows.values()))+' running)','tag:'+tag) for tag in tags]
-        result=await self.push_screen_wait(Form('IBIGS BROADCAST',
+        result=await self.push_screen_wait(Form('FLEET BROADCAST',
             [('text','Message',''),('scope','Send to',[(self.cur.label,'one'),('Every running lobby','all'),*tag_options])],
             verb='TRANSMIT',required=('text',)))
         if not result:return
@@ -650,7 +661,7 @@ class FleetApp(FleetHealthMixin, OniApp):
 
 
 def main():
-    parser=argparse.ArgumentParser(description='IBIGS private Reclaimer fleet terminal in the fleet console')
+    parser=argparse.ArgumentParser(description='Optional ONI operator console for a local management adapter')
     parser.add_argument('--list',action='store_true',help='list registered lobbies without opening the TUI')
     parser.add_argument('--probe',metavar='LOBBY_ID',help='read native status for one registered lobby')
     parser.add_argument('--tags',action='store_true',help='list broadcast/search tags and running-server counts')
@@ -663,7 +674,12 @@ def main():
     parser.add_argument('--no-intro',action='store_true',help='skip the boot sequence')
     parser.add_argument('-V','--version',action='version',version='oni-rcon '+__version__)
     args=parser.parse_args()
-    fleet=Fleet();fleet.refresh()
+    try:
+        management_url()
+        fleet = Fleet()
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc) if isinstance(exc, ValueError) else "Cannot read the configured operator credential.")
+    fleet.refresh()
     if args.node!='all' and args.node not in {r['node'] for r in fleet.rows.values()}:
         parser.error('unknown node: '+args.node)
     if args.find_player is not None:
@@ -691,7 +707,7 @@ def main():
         reply=asyncio.run(fleet.read(args.probe,'status'));print(json.dumps(reply));raise SystemExit(0 if reply.get('ok') else 1)
     else:
         if not fleet.rows:parser.exit(message='No registered servers in the fleet snapshot.\n')
-        prefs=Prefs.load(Path(os.environ.get('IBIGS_ONI_PREFS','/tmp/oni-fleet-prefs.json')))
+        prefs=Prefs.load(Path(os.environ.get('IBIGS_ONI_PREFS',Path.home() / '.config' / 'oni-rcon' / 'fleet-prefs.json')))
         intro='off' if args.no_intro else args.intro or prefs.intro_mode()
         FleetApp(fleet,search=args.search,node=args.node,state=args.state,sort=args.sort,intro=intro,prefs=prefs).run()
 

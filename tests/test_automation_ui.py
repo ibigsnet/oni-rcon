@@ -109,9 +109,12 @@ def test_a_rule_built_from_scratch_with_a_condition(env):
             await ok(pilot, app)
             await choose(pilot, app, lambda v: v == "_done")
             await choose(pilot, app, lambda v: v == "tell_admins")
-            await until(pilot, lambda: isinstance(app.screen, JobForm))
+            await until(pilot, lambda: isinstance(app.screen, JobForm) and app.screen.is_mounted
+                        and app.screen.query("#field-message") and app.screen.query("#yes")
+                        and app.screen.query_one("#yes", Button).region.area > 0, "the action form")
             app.screen.query_one("#field-message", Input).value = "{player} on {server} needs you: {args}"
-            await pilot.click("#yes")
+            await pilot.pause()
+            assert await pilot.click("#yes")
             await choose(pilot, app, lambda v: v == "_done")
             await ok(pilot, app)
             await until(pilot, lambda: isinstance(app.screen, Confirm))

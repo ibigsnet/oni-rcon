@@ -103,6 +103,7 @@ def test_fleet_health_uses_one_cached_read_and_keeps_panels_still(size):
 @pytest.mark.parametrize('flags, expected', [([], 'full'), (['--intro', 'quick'], 'quick'),
                                          (['--intro=full', '--no-intro'], 'off')])
 def test_fleet_cli_retains_discovery_and_persistent_boot_preferences(monkeypatch, tmp_path, flags, expected):
+    monkeypatch.setenv("ONI_FLEET_PORT", "12345")
     fleet = FixtureFleet()
     monkeypatch.setattr(cli, 'Fleet', lambda: fleet)
     monkeypatch.setattr(cli.FleetApp, 'run', lambda self: seen.append(self))

@@ -1,6 +1,6 @@
 """F8 AUTOMATION: rules, scheduled jobs, roles, the votes switch and Discord, for customer VPSes (0.9.0+ibigs.15).
 
-Everything here edits files under /srv/ibigs/automation; the background service (`oni jobs run`) does the work, so it
+Everything here edits files in the automation state directory; the background service (`oni jobs run`) does the work, so it
 keeps happening when oni is closed. Every screen says in plain words what it does and when it takes effect.
 """
 from __future__ import annotations

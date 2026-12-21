@@ -87,7 +87,7 @@ def test_vet_refuses_held_releases_and_reports_bad_files(tmp_path, monkeypatch):
     monkeypatch.setattr(install, "held", lambda lid, vid: None)
     install.vet(files, [good], "lid-1", "vid-1")                    # fine: nothing raised, nothing reported
     assert sent == []
-    with pytest.raises(install.InstallError, match="IBIGS has been told"):
+    with pytest.raises(install.InstallError, match="Nothing was installed"):
         install.vet([install.File("Maps/Forge/rf-bad.json", "u", 1, "b" * 64)], [bad], "lid-1", "vid-1")
     assert sent and sent[0][:3] == ("lid-1", "vid-1", "Maps/Forge/rf-bad.json")
     monkeypatch.setattr(install, "held", lambda lid, vid: "evil.json: really a Windows program")
@@ -100,10 +100,26 @@ def test_held_reads_the_hold_list(monkeypatch):
     from oni_rcon import install
     doc = {"holds": [{"listing_id": "L", "version_id": "V", "reason": "bad"}]}
     monkeypatch.setattr(install, "HOLDS_URL", "https://example.invalid/h.json")
-    monkeypatch.setattr(install, "_holds", (0.0, set()))
-    import urllib.request
-    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout=0: io.BytesIO(_json.dumps(doc).encode()))
-    assert install.held("L", "V") == "bad" and install.held("L", "other") is None and install.held("X", "V") is None
+    import time, urllib.request
+    now = [0.0]  # A fresh machine can have less uptime than the cache lifetime.
+    calls = []
+
+    def read(url, timeout):
+        calls.append(url)
+        return io.BytesIO(_json.dumps(doc).encode())
+
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(urllib.request, "urlopen", read)
+    monkeypatch.setattr(install, "_holds", None)
+    assert install.held("L", "V") == "bad"
+    assert install.held("L", "other") is None and install.held("X", "V") is None
+    doc["holds"].clear()
+    now[0] = 299.9
+    assert install.held("L", "V") == "bad"
+    assert calls == [install.HOLDS_URL]
+    now[0] = 300.0
+    assert install.held("L", "V") is None
+    assert calls == [install.HOLDS_URL] * 2
 
 
 # 2026-11-19: game types saved since Reclaimer 0.10.4 carry starting weapons (Preset.weapons in the game's forge.rs).

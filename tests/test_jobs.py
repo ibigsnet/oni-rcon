@@ -250,3 +250,24 @@ def test_late_status_reply_cannot_replay_match_boundaries(tmp_path):
         assert len(seen) == 1
         assert worker.trackers['h3-01'].phase == 'finished'
     asyncio.run(go())
+
+
+@pytest.mark.parametrize("action,variable,extra", [
+    ("update-console", "ONI_CONSOLE_UPDATER", []),
+    ("update-game", "ONI_GAME_UPDATER", ["--yes"]),
+])
+def test_update_jobs_require_a_configured_helper(tmp_path, monkeypatch, action, variable, extra):
+    calls = []
+    monkeypatch.setattr("oni_rcon.jobs.run_fixed", lambda argv: calls.append(argv) or 0)
+    monkeypatch.delenv(variable, raising=False)
+    store = Store(tmp_path)
+    entry = job(action=action, target="all")
+    store.change(entry)
+    worker = Worker(store)
+    asyncio.run(worker.execute(entry, "all", "first"))
+    assert not calls
+    assert variable in store.state()["history"][-1]["result"]
+    helper = str(tmp_path / "helper")
+    monkeypatch.setenv(variable, helper)
+    asyncio.run(worker.execute(entry, "all", "second"))
+    assert calls == [[helper, *extra]]

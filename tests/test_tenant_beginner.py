@@ -61,11 +61,11 @@ def test_settings_from_f12_change_only_what_was_edited(tmp_path, monkeypatch):
     async def body(app, pilot):
         await pilot.pause(0.3)
         await pilot.press("f12")
-        assert await wait_for(pilot, lambda: isinstance(app.screen, Pick))
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Pick) and app.screen.is_mounted)
         app.screen.dismiss("settings")
-        assert await wait_for(pilot, lambda: isinstance(app.screen, Pick) and "WHICH LOBBY" in app.screen.t)
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Pick) and app.screen.is_mounted and "WHICH LOBBY" in app.screen.t)
         app.screen.dismiss("h3-01")
-        assert await wait_for(pilot, lambda: isinstance(app.screen, Form))
+        assert await wait_for(pilot, lambda: isinstance(app.screen, Form) and app.screen.is_mounted and bool(app.screen.query("#field-max_players")))
         app.screen.query_one("#field-max_players").value = "24"
         app.screen.submit()
         await pilot.pause(1.0)
@@ -78,7 +78,7 @@ def test_settings_from_f12_change_only_what_was_edited(tmp_path, monkeypatch):
 
 
 def test_a_failed_start_shows_the_whole_reason(tmp_path, monkeypatch):
-    out = ("   h3-01: NOT RESTARTED. /srv/ibigs/stacks/reclaimer/instances/h3-01/dedicated.toml has a mistake: "
+    out = ("   h3-01: NOT RESTARTED. /example/servers/h3-01/dedicated.toml has a mistake: "
            "Expected '=' after a key (at line 5, column 7). Fix it with:  nano /srv/...")
 
     async def body(app, pilot):
@@ -126,14 +126,14 @@ def test_f3_says_why_its_buttons_are_off(tmp_path, monkeypatch):
 def test_game_type_host_settings_clash_is_found_by_name(tmp_path):
     gm = tmp_path / "Game Modes" / "Forge"
     gm.mkdir(parents=True)
-    (gm / "e19375c9.json").write_text(json.dumps({"version": 1, "name": "Desert Bus th3biscuitBOY (R1.5)",
-                                                  "hosting": {"max_players": 16, "game_port": 11774},
+    (gm / "1234abcd.json").write_text(json.dumps({"version": 1, "name": "Example Game Variant (R1.5)",
+                                                  "hosting": {"max_players": 16, "game_port": 20023},
                                                   "mode": "CaptureTheFlag"}))
     (gm / "plain.json").write_text(json.dumps({"name": "Plain CTF", "mode": "CaptureTheFlag"}))
-    note = clash_note(tmp_path, "Desert Bus th3biscuitBOY (R1.5)", 96, 2)
+    note = clash_note(tmp_path, "Example Game Variant (R1.5)", 96, 2)
     assert "max players 16 in the game type, 96 on this server" in note and "hosting" in note
-    assert clash_note(tmp_path, "desert bus th3biscuitboy (r1.5)", 16, 2) == ""      # matching: nothing to say
+    assert clash_note(tmp_path, "example game variant (r1.5)", 16, 2) == ""      # matching: nothing to say
     assert clash_note(tmp_path, "Plain CTF", 96, 2) == ""                             # no hosting block
-    assert clash_note(tmp_path, "Game Modes/Forge/e19375c9.json", 24, 2)              # by path as well
+    assert clash_note(tmp_path, "Game Modes/Forge/1234abcd.json", 24, 2)              # by path as well
     assert find_game_type(tmp_path, "../../etc/passwd.json") is None                  # never outside the folder
     assert clash_note(None, "anything", 96) == ""
