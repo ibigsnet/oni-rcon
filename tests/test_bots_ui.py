@@ -106,7 +106,10 @@ def test_song_requests_that_are_on_say_so_and_turn_off_after_a_question(tmp_path
         await pilot.press("r")
         assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
         app.screen.dismiss(False)
-        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen))
+        # Cancel reloads the bot list asynchronously. Wait for the new controls to be mounted.
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen) and app.screen.is_mounted
+                              and bool(app.screen.query("#requests")) and app.screen.query_one("#requests").is_mounted)
+        await pilot.pause()
         await pilot.press("r")
         assert await wait_for(pilot, lambda: isinstance(app.screen, Confirm))
         app.screen.dismiss(True)
