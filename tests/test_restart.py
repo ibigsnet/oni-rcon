@@ -171,7 +171,9 @@ def test_a_current_window_is_never_asked(tmp_path, monkeypatch, release):
 def bots(tmp_path, monkeypatch, steps, **k):
     async def go(app, pilot):
         app.run_worker(app.lobby_bots())
-        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen))
+        assert await wait_for(pilot, lambda: isinstance(app.screen, BotsScreen) and app.screen.is_mounted
+                              and bool(app.screen.query("#bt-note")) and app.screen.query_one("#bt-note").is_mounted)
+        await pilot.pause()
         await steps(app, pilot)
     return drive(tmp_path, monkeypatch, go, **k)[1]
 

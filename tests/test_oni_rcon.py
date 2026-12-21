@@ -220,6 +220,19 @@ def test_setup_emblem_moves_aside_when_short(tmp_path):
     asyncio.run(go())
 
 
+def test_delayed_setup_refresh_after_close():
+    from types import SimpleNamespace
+    from oni_rcon.wizard import SetupApp
+
+    refreshed = []
+    app = SimpleNamespace(screen_stack=[])
+    SetupApp.repaint_all(app)
+    app.screen = SimpleNamespace(refresh=lambda **kw: refreshed.append(kw))
+    app.screen_stack.append(app.screen)
+    SetupApp.repaint_all(app)
+    assert refreshed == [{"layout": True}]
+
+
 def test_self_update_is_disabled(tmp_path, monkeypatch):
     from oni_rcon import update
     import urllib.request

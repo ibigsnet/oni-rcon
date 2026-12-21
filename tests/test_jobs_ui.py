@@ -28,7 +28,7 @@ def test_customer_can_save_pause_and_delete_a_job_without_shell(size,tmp_path,mo
     real=R.RuleStore
     monkeypatch.setattr(R,'RuleStore',lambda root=None:real(tmp_path/'jobs'))
     tool=tmp_path/'oni'
-    tool.write_text('#!/bin/sh\nprintf \'%s\\n\' \'[{"service":"h3-01"}]\'\n')
+    tool.write_text('#!/bin/sh\n[ "$1" = status ] || { echo "[]"; exit 0; }\nprintf \'%s\\n\' \'[{"service":"h3-01"}]\'\n')
     tool.chmod(0o755)
     monkeypatch.setenv('IBIGS_ONI_POWER',str(tool))
 
@@ -37,7 +37,8 @@ def test_customer_can_save_pause_and_delete_a_job_without_shell(size,tmp_path,mo
         async with app.run_test(size=size) as pilot:
             await pilot.press('f8')
             from oni_rcon.automation_ui import Panel
-            await until(pilot,lambda:isinstance(app.screen,Panel))  # F8 is the AUTOMATION hub; SCHEDULES is in it
+            await until(pilot,lambda:isinstance(app.screen,Panel) and app.screen.is_mounted
+                        and app.screen.query('#panel-list'))
             assert 'SCHEDULES' in str(app.screen.query_one('#panel-list').get_option_at_index(1).prompt)
             app.screen.query_one('#panel-list').highlighted=1
             await pilot.click('#p-open')

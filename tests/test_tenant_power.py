@@ -376,7 +376,11 @@ def test_add_server_on_a_customer_console_offers_the_new_lobby_first(tmp_path, m
             assert await wait_for(pilot, lambda: isinstance(app.screen, Pick))
             assert app.screen.opts[0][1] == "lobby" and "ADD LOBBY" in app.screen.opts[0][0]
             app.screen.dismiss("lobby")
-            assert await wait_for(pilot, lambda: isinstance(app.screen, PowerPanel))
+            assert await wait_for(pilot, lambda: isinstance(app.screen, PowerPanel) and app.screen.is_mounted
+                                  and bool(app.screen.query("#power-target"))
+                                  and app.screen.query_one("#power-target").is_mounted)
             assert app.return_value is None  # the console stays open
+            await pilot.press("escape")
+            assert await wait_for(pilot, lambda: not isinstance(app.screen, PowerPanel))
 
     asyncio.run(go())
